@@ -1,6 +1,6 @@
 workflows:
   retrine-music:
-    name: Retrine Music beta 7 full release
+    name: Retrine 1.0.5 Beta 7
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
@@ -8,7 +8,7 @@ workflows:
       groups:
         - retrine
     scripts:
-      - name: Build patched Retrine from source
+      - name: Build from source
         script: bash build.sh
     artifacts:
       - deliver/*.ipa
