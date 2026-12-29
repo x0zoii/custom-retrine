@@ -1,0 +1,355 @@
+diff --git a/tweak/Sources/App/Onboarding/WhatsNew.m b/tweak/Sources/App/Onboarding/WhatsNew.m
+index 6f12a97..968cbe3 100644
+--- a/tweak/Sources/App/Onboarding/WhatsNew.m
++++ b/tweak/Sources/App/Onboarding/WhatsNew.m
+@@ -2,6 +2,27 @@
+ #import "Settings/SGPageStyle.h"
+ #import "Onboarding.h"
+ #import "App/About/About.h"
++#import "Shared/AdBlock/AdBlock.h"
++#import "Core/SGUIMode.h"
++
++// Seed only missing preferences before Logos constructors snapshot them.
++// A completed tour or a previous version marker identifies an existing install.
++@interface SGRMusicFirstDefaults : NSObject
++@end
++@implementation SGRMusicFirstDefaults
+++ (void)load {
++    @autoreleasepool {
++        NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
++        if ([store boolForKey:SGKeyStock] || [store objectForKey:SGKeyOnboardingSeen] ||
++            [store objectForKey:SGKeyWhatsNewSeen]) return;
++        for (NSString *key in @[SGKeyHideAds, SGKeyHideUpsells, SGKeyFakePremium])
++            if (![store objectForKey:key]) [store setBool:YES forKey:key];
++        if (@available(iOS 26.0, *)) {
++            if (![store objectForKey:SGKeyRedesign]) [store setBool:YES forKey:SGKeyRedesign];
++        }
++    }
++}
++@end
+ 
+ // This build's section of CHANGELOG.md, written by scripts/whats-new.sh when tweak/Makefile runs.
+ #if __has_include("SGWhatsNewNotes.h")
+@@ -223,7 +244,7 @@ static void markVersionSeen(void) {
+ void SGShowLaunchOnboarding(void) {
+     if (!SGFlag(SGKeyOnboardingSeen, NO)) {
+         markVersionSeen();
+-        SGShowFirstOnboarding();
++        SGSetEnabled(SGKeyOnboardingSeen, YES);
+     } else if (SGWhatsNewPending()) SGShowWhatsNew();
+ }
+ 
+diff --git a/tweak/Sources/Core/SGPrefs.h b/tweak/Sources/Core/SGPrefs.h
+index 6e001fc..c2e90b3 100644
+--- a/tweak/Sources/Core/SGPrefs.h
++++ b/tweak/Sources/Core/SGPrefs.h
+@@ -94,4 +94,4 @@ BOOL SGRestartPending(void);
+ #define SGSpotifyGreen 0x1ED760
+ #define SGKeyAccent @"spotifyglass.accent"
+ #define SGRKeyAccent @"spotifyglass.redesign.accent"
+-#define SGRDefaultAccent 0x37F200
++#define SGRDefaultAccent SGAppleMusicRed
+diff --git a/tweak/Sources/Redesigned/Home/HomeHeadings.x b/tweak/Sources/Redesigned/Home/HomeHeadings.x
+index 60a212c..5d8214c 100644
+--- a/tweak/Sources/Redesigned/Home/HomeHeadings.x
++++ b/tweak/Sources/Redesigned/Home/HomeHeadings.x
+@@ -265,11 +265,11 @@ static UILabel *headingLine(UIView *button, const void *key, UILabel *source, NS
+ 
+ // The shelf owns its height. Scale Title 3 into the line space left by the overline.
+ static UIFont *headingFont(UIView *heading, UILabel *subtitle, BOOL beside) {
+-    UIFont *font = SGCategoryCappedFont(UIFontTextStyleTitle3, UIFontWeightBold, heading.traitCollection.preferredContentSizeCategory);
++    UIFont *font = SGCategoryCappedFont(UIFontTextStyleTitle2, UIFontWeightBold, heading.traitCollection.preferredContentSizeCategory);
+     CGFloat space = heading.bounds.size.height;
+     if (subtitle && !beside) space -= ceil(subtitle.font.lineHeight);
+     if (space > 0 && font.lineHeight > space) {
+-        CGFloat normal = SGCategoryCappedFont(UIFontTextStyleTitle3, UIFontWeightBold, UIContentSizeCategoryLarge).pointSize;
++        CGFloat normal = SGCategoryCappedFont(UIFontTextStyleTitle2, UIFontWeightBold, UIContentSizeCategoryLarge).pointSize;
+         font = [font fontWithSize:MAX(normal, floor(font.pointSize * space / font.lineHeight))];
+     }
+     return font;
+diff --git a/tweak/Sources/Redesigned/Home/HomeSettings.m b/tweak/Sources/Redesigned/Home/HomeSettings.m
+index b4c9d40..34f3617 100644
+--- a/tweak/Sources/Redesigned/Home/HomeSettings.m
++++ b/tweak/Sources/Redesigned/Home/HomeSettings.m
+@@ -400,7 +400,7 @@ UIViewController *SGRHomeSettingsPage(void) {
+         editHome,
+         SGAppliesAtOnce(SGChoiceRow(SGL(@"radio.title", @"Radio"), SGL(@"radio.placement", @"Choose where to browse live stations by genre and mood."),
+                     SGRKeyRadioPlacement, @[SGL(@"common.off", @"Off"), SGL(@"radio.tab", @"Dedicated tab"),
+-                                            SGL(@"radio.shelf", @"Home shelf")], SGRRadioDisabled)),
++                                            SGL(@"radio.shelf", @"Home shelf")], SGRRadioTab)),
+         playing,
+         SGShownRow(SGL(@"settings.home.shortcuts.title", @"Shortcuts"), nil, SGRKeyHomeHideShortcuts),
+         shortcutRows,
+diff --git a/tweak/Sources/Redesigned/Kit/SGRTokens.m b/tweak/Sources/Redesigned/Kit/SGRTokens.m
+index d0dc75f..19d28c8 100644
+--- a/tweak/Sources/Redesigned/Kit/SGRTokens.m
++++ b/tweak/Sources/Redesigned/Kit/SGRTokens.m
+@@ -31,14 +31,14 @@ static inline BOOL useTheme(void) {
+ const CGFloat SGRSideMargin = 16;
+ const CGFloat SGRGrid = 8;
+ const CGFloat SGRRadiusArtwork = 12;
+-const CGFloat SGRRadiusCard = 16;
++const CGFloat SGRRadiusCard = 12;
+ const CGFloat SGRRadiusCover = 8;
+ const CGFloat SGRRadiusHeaderCover = 10;
+ const CGFloat SGRRadiusThumb = 6;
+ const CGFloat SGRGlassCircleSize = 44;
+ const CGFloat SGRActionHeight = 48;
+ const CGFloat SGRActionSpacing = 12;
+-const NSTimeInterval SGRCrossfade = 0.35;
++const NSTimeInterval SGRCrossfade = 0.25;
+ 
+ CGFloat SGRSquareCoverSide(CGFloat width) { return MIN(width - 136, 304); }
+ CGFloat SGRSquareCoverTop(CGFloat width) { return (width - SGRSquareCoverSide(width)) / 2 > 112 ? 68 : 114; }
+diff --git a/tweak/Sources/Redesigned/Library/LibraryHeader.x b/tweak/Sources/Redesigned/Library/LibraryHeader.x
+index a9dd35a..2503682 100644
+--- a/tweak/Sources/Redesigned/Library/LibraryHeader.x
++++ b/tweak/Sources/Redesigned/Library/LibraryHeader.x
+@@ -229,6 +229,7 @@ static NSString *textIn(UIView *label) {
+ static void layoutTitle(UIView *header, CGRect safe, UIView *spotifyTitle, CGFloat leading, CGFloat trailing, CGFloat middle) {
+     UILabel *title = SGRLargeTitleIn(header, &kTitleKey);
+     NSString *text = textIn(spotifyTitle);
++    if ([text isEqual:@"Your Library"]) text = @"Library";
+     if (text.length && ![title.text isEqualToString:text]) {
+         title.text = text;
+         title.accessibilityLabel = text;
+diff --git a/tweak/Sources/Redesigned/Navbar/NavbarLayout.m b/tweak/Sources/Redesigned/Navbar/NavbarLayout.m
+index 0de174f..73d76c5 100644
+--- a/tweak/Sources/Redesigned/Navbar/NavbarLayout.m
++++ b/tweak/Sources/Redesigned/Navbar/NavbarLayout.m
+@@ -41,6 +41,33 @@ static NSDictionary *stockEntry(id ident) {
+ SGRNavbarGroups *SGRReadNavbarGroups(NSUserDefaults *store, NSArray *stock) {
+     NSMutableArray *main = [NSMutableArray array], *apart = [NSMutableArray array];
+     NSMutableSet *seen = [NSMutableSet set];
++    // Keep the host's actual localized identifiers for dispatch. During bootstrap
++    // some slots are numbers. Wait for all three destinations before composing.
++    if (![store arrayForKey:kNavbarLayout].count && ![store arrayForKey:kNavbarSplit].count &&
++        ![store arrayForKey:kNavbarSplitWas].count) {
++        NSMutableDictionary *pages = [NSMutableDictionary dictionary];
++        for (id label in stock) {
++            if (![label isKindOfClass:NSString.class]) continue;
++            NSString *uri = SGStockNavbarPage(label);
++            if (!uri.length) continue;
++            for (NSString *route in @[@"spotify:home", @"spotify:collection", @"spotify:search"])
++                if (SGRNavbarSamePage(uri, route)) pages[route] = label;
++        }
++        if (pages.count == 3) {
++            NSString *home = pages[@"spotify:home"], *library = pages[@"spotify:collection"], *search = pages[@"spotify:search"];
++            [main addObject:@{SGRNavbarID:home, SGRNavbarTitle:home, SGRNavbarIcon:@"house.fill", SGRNavbarIconSet:@"symbols"}];
++            [main addObject:@{SGRNavbarID:@"retrine.music.new", SGRNavbarTitle:@"New", SGRNavbarURI:@"spotify:new-releases",
++                              SGRNavbarIcon:@"square.grid.2x2.fill", SGRNavbarIconSet:@"symbols"}];
++            [main addObject:@{SGRNavbarID:library, SGRNavbarTitle:[library isEqual:@"Your Library"] ? @"Library" : library,
++                              SGRNavbarIcon:@"music.note.square.stack.fill", SGRNavbarIconSet:@"symbols"}];
++            [apart addObject:@{SGRNavbarID:search, SGRNavbarTitle:search, SGRNavbarIcon:@"magnifyingglass", SGRNavbarIconSet:@"symbols"}];
++            for (id label in stock) {
++                if ([pages.allValues containsObject:label]) continue;
++                [main addObject:@{SGRNavbarID:label, SGRNavbarHidden:@YES}];
++            }
++            return @[main, apart];
++        }
++    }
+     NSMutableOrderedSet *legacy = [NSMutableOrderedSet orderedSet];
+     if (![store objectForKey:kNavbarSplit])
+         [legacy addObjectsFromArray:listOfKind(store, kNavbarSplitWas, NSString.class)];
+@@ -106,6 +133,20 @@ NSArray<NSArray<NSDictionary *> *> *SGRVisibleNavbarGroups(SGRNavbarGroups *grou
+     BOOL empty = !main.count && !apart.count;
+     if (fallback) *fallback = custom && empty && stock.count;
+     if (empty) for (id ident in stock) [main addObject:stockEntry(ident)];
++    // Filter the displayed items only, including saved layouts and stock fallback.
++    for (NSMutableArray *row in @[main, apart]) {
++        for (NSDictionary *entry in [row copy]) {
++            id label = entry[SGRNavbarID];
++            NSString *uri = entry[SGRNavbarURI];
++            if (!uri && [label isKindOfClass:NSString.class]) uri = SGStockNavbarPage(label);
++            if ([uri hasPrefix:@"spotify:upsell"] || [uri hasPrefix:@"spotify:premium"] || [label isEqual:@"Premium"])
++                [row removeObjectIdenticalTo:entry];
++        }
++    }
++    if (!main.count && !apart.count)
++        for (id label in stock)
++            if ([label isKindOfClass:NSString.class] && [SGStockNavbarPage(label) isEqual:@"spotify:home"])
++                [main addObject:stockEntry(label)];
+     return @[main, apart];
+ }
+ 
+diff --git a/tweak/Sources/Redesigned/Navbar/NavbarRadio.h b/tweak/Sources/Redesigned/Navbar/NavbarRadio.h
+index 7866ee0..90b0c98 100644
+--- a/tweak/Sources/Redesigned/Navbar/NavbarRadio.h
++++ b/tweak/Sources/Redesigned/Navbar/NavbarRadio.h
+@@ -10,5 +10,12 @@ static inline NSArray *SGRNavbarWithRadio(NSArray *visible, NSDictionary **radio
+     NSDictionary *entry = @{SGRNavbarID: SGRRadioTabID, SGRNavbarTitle: SGL(@"radio.title", @"Radio"),
+                             SGRNavbarIcon: @"dot.radiowaves.left.and.right", SGRNavbarIconSet: SGTabIconSetSymbols};
+     if (radio) *radio = entry;
++    NSMutableArray *row = [visible[0] mutableCopy];
++    for (NSUInteger index = 0; index < row.count; ++index) {
++        if ([row[index][SGRNavbarID] isEqual:@"retrine.music.new"]) {
++            [row insertObject:entry atIndex:index + 1];
++            return @[row, visible[1]];
++        }
++    }
+     return @[[visible[0] arrayByAddingObject:entry], visible[1]];
+ }
+diff --git a/tweak/Sources/Redesigned/Navigation/PageZoom.m b/tweak/Sources/Redesigned/Navigation/PageZoom.m
+index e9ed8be..b535001 100644
+--- a/tweak/Sources/Redesigned/Navigation/PageZoom.m
++++ b/tweak/Sources/Redesigned/Navigation/PageZoom.m
+@@ -25,7 +25,7 @@ static char activeAnimatorKey;
+ static char chromeKey;
+ static NSMapTable<UIView *, UIBarButtonItem *> *barItems;
+ static SGRPageZoomSource *pending;
+-static const NSTimeInterval pageZoomDurationSeconds = 0.4;
++static const NSTimeInterval pageZoomDurationSeconds = 0.45;
+ static const CGFloat pageZoomBackgroundDimmingAlpha = 0.12;
+ static const CGFloat pageZoomSpringDampingRatio = 0.88;
+ static const NSTimeInterval pageZoomContentWaitSeconds = 0.6;
+diff --git a/tweak/Sources/Redesigned/NowPlayingBar/NowPlayingBar.x b/tweak/Sources/Redesigned/NowPlayingBar/NowPlayingBar.x
+index b2f3e97..91b045e 100644
+--- a/tweak/Sources/Redesigned/NowPlayingBar/NowPlayingBar.x
++++ b/tweak/Sources/Redesigned/NowPlayingBar/NowPlayingBar.x
+@@ -63,7 +63,7 @@ static const CGFloat kStripInset = 4;
+ // Pressed, the card sinks to this and a veil this dark goes over it, as the Music app's mini player does.
+ static const CGFloat kCardPressScale = 0.97, kCardPressDim = 0.22;
+ // Rounded square's corners on the phone cover.
+-static const CGFloat kArtworkSquareRadius = 8;
++static const CGFloat kArtworkSquareRadius = 6;
+ // The cover's largest side: the phone's card's is 40 pt, the iPad's 60 pt.
+ static const CGFloat kCardArtworkMax = 48, kCapsuleArtworkMax = 64;
+ // kRoundedKey marks the cover's views this file rounded, so a change of shape rounds them again.
+diff --git a/tweak/Sources/Redesigned/Player/PlayerArtwork.x b/tweak/Sources/Redesigned/Player/PlayerArtwork.x
+index bf26997..3d1100a 100644
+--- a/tweak/Sources/Redesigned/Player/PlayerArtwork.x
++++ b/tweak/Sources/Redesigned/Player/PlayerArtwork.x
+@@ -40,7 +40,7 @@
+ NSString *const SGRKeyPlayerShrinkOnPause = @"spotifyglass.redesign.player.shrinkOnPause";
+ extern BOOL SGRPlayerTransportPaused(void);
+ 
+-static const CGFloat kPausedScale = 0.73;
++static const CGFloat kPausedScale = 0.78;
+ typedef struct { CGFloat mass, stiffness, damping; } SGRCoverSpring;
+ static const SGRCoverSpring kShrink = {1, 132, 23}, kGrow = {2, 300, 28};
+ // The bar's 40pt cover lives in a tilt view of its own; the player's is 354.
+diff --git a/tweak/Sources/Redesigned/Player/PlayerLyricLine.x b/tweak/Sources/Redesigned/Player/PlayerLyricLine.x
+index a8e7ef9..7982849 100644
+--- a/tweak/Sources/Redesigned/Player/PlayerLyricLine.x
++++ b/tweak/Sources/Redesigned/Player/PlayerLyricLine.x
+@@ -47,7 +47,7 @@
+ #import "PlayerLyricFit.h"
+ #import "PlayerQueue.h"
+ 
+-static const CGFloat kPreviewInset = 24, kPreviewPoints = 19.098;
++static const CGFloat kPreviewInset = 24, kPreviewPoints = 22;
+ static NSString *const kSpotifySwitch = @"lyricsButtonNPVEnabled";
+ static char kProgressLineKey, kArtistKey, kSliderKey;
+ static NSString *const kSmall = @"spotifyglass.redesign.player.lyricLine.small";
+diff --git a/tweak/Sources/Redesigned/Player/PlayerQueue.m b/tweak/Sources/Redesigned/Player/PlayerQueue.m
+index 30003c0..0905b8e 100644
+--- a/tweak/Sources/Redesigned/Player/PlayerQueue.m
++++ b/tweak/Sources/Redesigned/Player/PlayerQueue.m
+@@ -77,7 +77,7 @@ static const CGFloat kCoverSide = 44;
+ // The Music app's queue in the player: its rows' cover (48 pt square) and corners, the
+ // room between the cover and the titles (its titles start 48 + 12 in from the margin), and the room above and below each
+ // row (56 pt a row on its player, 2026-11-25).
+-static const CGFloat kMusicCoverSide = 48, kMusicCoverRadius = 4, kMusicCoverGap = 12, kMusicRowPad = 4;
++static const CGFloat kMusicCoverSide = 48, kMusicCoverRadius = 6, kMusicCoverGap = 12, kMusicRowPad = 6;
+ // Its headings: the title 16 pt under the heading's top and 15 over its bottom; with the
+ // line under it (what is playing from), the title 12 under the top, the line 1 under the title and 11 over the bottom.
+ // The title stops 10 short of the buttons at the trailing end.
+@@ -102,7 +102,7 @@ static BOOL sg_djQueue;
+ __attribute__((constructor)) static void readQueueStyle(void) {
+     if (!SGRedesignedUI()) return;
+     sg_djQueue = SGEnabled(SGKeyDJQueue);
+-    if (SGInt(SGRKeyPlayerQueueStyle, SGRPlayerQueueStyleSpotify) == SGRPlayerQueueStyleMusic) sg_queueStyle = SGRPlayerQueueStyleMusic;
++    if (SGInt(SGRKeyPlayerQueueStyle, SGRPlayerQueueStyleMusic) == SGRPlayerQueueStyleMusic) sg_queueStyle = SGRPlayerQueueStyleMusic;
+ }
+ 
+ SGRPlayerQueueStyleKind SGRPlayerQueueStyle(void) {
+diff --git a/tweak/Sources/Redesigned/Player/PlayerSettings.m b/tweak/Sources/Redesigned/Player/PlayerSettings.m
+index cd8a5a3..ecd98bb 100644
+--- a/tweak/Sources/Redesigned/Player/PlayerSettings.m
++++ b/tweak/Sources/Redesigned/Player/PlayerSettings.m
+@@ -1622,7 +1622,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
+                                                  SGL(@"settings.player.queue_style.subtitle", @"Choose how the queue opens after restart. The two-column iPad player always shows it in the side column."),
+                                                  SGRKeyPlayerQueueStyle,
+                                                  @[SGL(@"settings.player.queue_style.spotify", @"Spotify"), SGL(@"settings.player.queue_style.music", @"Apple Music")],
+-                                                 SGRPlayerQueueStyleSpotify), @"playerQueueStyle");
++                                                 SGRPlayerQueueStyleMusic), @"playerQueueStyle");
+     queueStyle.choiceNotes = @[SGL(@"settings.player.queue_style.spotify_note", @"Spotify's own queue screen opens over the player, where songs can be reordered and removed."),
+                                SGL(@"settings.player.queue_style.music_note", @"The queue opens inside the player under a small cover, with shuffle, repeat, sleep timer and AutoMix above it, as in Apple Music. Drag a song's grip to move it. Tap the button again to bring the cover back. AutoMix controls global transitions; per-playlist Mix stays in the playlist's ⋯ menu.")];
+     // On until switched off, as the Music app's header has only the grabber over the cover.
+diff --git a/tweak/Sources/Redesigned/Player/PlayerTitle.x b/tweak/Sources/Redesigned/Player/PlayerTitle.x
+index 8d6f5fd..c01985a 100644
+--- a/tweak/Sources/Redesigned/Player/PlayerTitle.x
++++ b/tweak/Sources/Redesigned/Player/PlayerTitle.x
+@@ -246,7 +246,7 @@ static void clearAuxViews(void) {
+ static void placeRow(void);
+ 
+ UIFont *SGRPlayerTitleFont(UIContentSizeCategory largest) {
+-    return SGCategoryCappedFont(UIFontTextStyleTitle3, UIFontWeightSemibold, largest);
++    return SGCategoryCappedFont(UIFontTextStyleTitle2, UIFontWeightSemibold, largest);
+ }
+ 
+ UIFont *SGRPlayerArtistFont(UIContentSizeCategory largest) {
+diff --git a/tweak/Sources/Redesigned/Radio/RadioBrowser.m b/tweak/Sources/Redesigned/Radio/RadioBrowser.m
+index f966a44..9a2dd01 100644
+--- a/tweak/Sources/Redesigned/Radio/RadioBrowser.m
++++ b/tweak/Sources/Redesigned/Radio/RadioBrowser.m
+@@ -84,7 +84,8 @@ static UIButton *button(UIView *parent, NSString *symbol, NSString *title, id ta
+     gradient.colors = SGRRadioPalette(station);
+     _art = [UIImageView new];
+     _art.contentMode = UIViewContentModeScaleAspectFit;
+-    _art.layer.cornerRadius = SGRRadiusCover;
++    _art.layer.cornerCurve = kCACornerCurveContinuous;
++    _art.layer.cornerRadius = SGRRadiusArtwork;
+     _art.clipsToBounds = YES;
+     [self addSubview:_art];
+     _live = label(self, UIFontTextStyleCaption1, UIFontWeightBold);
+diff --git a/tweak/Sources/Redesigned/Radio/RadioPlacement.h b/tweak/Sources/Redesigned/Radio/RadioPlacement.h
+index 296d15b..5299124 100644
+--- a/tweak/Sources/Redesigned/Radio/RadioPlacement.h
++++ b/tweak/Sources/Redesigned/Radio/RadioPlacement.h
+@@ -10,6 +10,6 @@ typedef NS_ENUM(NSInteger, SGRRadioPlacement) {
+ };
+ 
+ static inline SGRRadioPlacement SGRRadioLocation(void) {
+-    NSInteger value = SGInt(SGRKeyRadioPlacement, SGRRadioDisabled);
++    NSInteger value = SGInt(SGRKeyRadioPlacement, SGRRadioTab);
+     return value == SGRRadioTab || value == SGRRadioHome ? value : SGRRadioDisabled;
+ }
+diff --git a/tweak/Sources/Redesigned/Search/SearchCards.x b/tweak/Sources/Redesigned/Search/SearchCards.x
+index bc05119..b0c507a 100644
+--- a/tweak/Sources/Redesigned/Search/SearchCards.x
++++ b/tweak/Sources/Redesigned/Search/SearchCards.x
+@@ -13,10 +13,10 @@
+ #import "Search.h"
+ 
+ // The tint the glass takes of the card's color, and how dark the far corner of the color under it gets.
+-static const CGFloat kTintAlpha = 0.35;
++static const CGFloat kTintAlpha = 0.24;
+ static const CGFloat kFarBrightness = 0.55;
+ // The compact hub is about 64pt tall; full tiles start around 100pt.
+-static const CGFloat kCompactHeight = 80;
++static const CGFloat kCompactHeight = 88;
+ static const CGFloat kMinimumTitleSize = 14;
+ static const CGFloat kGlassHighlight = 0.1;
+ static const NSInteger kTitleLines = 2;
+diff --git a/tweak/Sources/Settings/SGPageStyle.m b/tweak/Sources/Settings/SGPageStyle.m
+index 82060b8..8a8598a 100644
+--- a/tweak/Sources/Settings/SGPageStyle.m
++++ b/tweak/Sources/Settings/SGPageStyle.m
+@@ -53,14 +53,14 @@ UIFont *SGTitleFont(void) {
+     static UIFont *cached;
+     static UIContentSizeCategory category;
+     static BOOL custom;
+-    return cachedScaledFont(UIFontTextStyleBody, 13, NO, &cached, &category, &custom);
++    return cachedScaledFont(UIFontTextStyleBody, 15, NO, &cached, &category, &custom);
+ }
+ 
+ UIFont *SGBoldTitleFont(void) {
+     static UIFont *cached;
+     static UIContentSizeCategory category;
+     static BOOL custom;
+-    return cachedScaledFont(UIFontTextStyleBody, 13, YES, &cached, &category, &custom);
++    return cachedScaledFont(UIFontTextStyleBody, 15, YES, &cached, &category, &custom);
+ }
+ 
+ UIFont *SGPageFont(CGFloat size, BOOL bold) {
