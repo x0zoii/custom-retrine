@@ -56,7 +56,7 @@ if ! git apply --check ../Music.patch; then
 fi
 git apply ../Music.patch
 git diff --check
-grep -qs '@interface SGRLibraryCategoryRow' tweak/Sources/Redesigned/Library/LibraryCategories.x || { echo "Upload the Music.patch that belongs to this build.sh"; exit 1; }
+[ -f tweak/Sources/Redesigned/Pages/MusicPages.m ] || { echo "Upload the Music.patch that belongs to this build.sh"; exit 1; }
 git apply --reverse --check ../Music.patch
 bash scripts/check-layers.sh
 python3 scripts/check-repo-rules.py
