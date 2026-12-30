@@ -1,41 +1,435 @@
 diff --git a/scripts/strings-allow.txt b/scripts/strings-allow.txt
-index dd2047e..d02e466 100644
+index dd2047e..5e4959f 100644
 --- a/scripts/strings-allow.txt
 +++ b/scripts/strings-allow.txt
-@@ -1,6 +1,7 @@
- # Text scripts/check-strings.py lets through untranslated: names that read the same in every language.
- # One per line, either the text alone (allowed anywhere) or a source file under tweak/Sources, a tab, then the text.
- GitHub
-+ArtistGrid
- Spotify
+@@ -5,6 +5,9 @@ Spotify
  Retrine
  Discord
-diff --git a/tweak/Sources/App/ModSettings.x b/tweak/Sources/App/ModSettings.x
-index c8edb2b..297d62f 100644
---- a/tweak/Sources/App/ModSettings.x
-+++ b/tweak/Sources/App/ModSettings.x
-@@ -74,6 +74,10 @@
- #import "Redesigned/Playlist/Playlist.h"
- #import "Pages.h"
- 
-+@interface SGGridResults : NSObject
-++ (UIViewController *)browser;
+ Telegram
++App/Appearance/AppleMusic.m	Apple Music UI
++App/Appearance/AppleMusic.m	Every page of Spotify in Apple Music's style
++App/Appearance/AppleMusic.m	Turning this on or off takes effect when Spotify restarts. Turning it off puts your earlier appearance settings back.
+ App/About/Licenses.m	Vitrine
+ App/About/Licenses.m	spoti.pw
+ WDL
+diff --git a/tweak/Sources/App/About/Backup.m b/tweak/Sources/App/About/Backup.m
+index 9fbf860..af747bc 100644
+--- a/tweak/Sources/App/About/Backup.m
++++ b/tweak/Sources/App/About/Backup.m
+@@ -52,6 +52,7 @@
+ #import "Redesigned/Navbar/Navbar.h"
+ #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
+ #import "Redesigned/Radio/RadioPlacement.h"
++#import "Redesigned/Kit/SGRAppleMusic.h"
+ #import "Redesigned/Lyrics/LyricsLook.h"
+ #import "Redesigned/Theme/SGRThemeStore.h"
+ #import "Redesigned/Player/Player.h"
+@@ -121,7 +122,7 @@ static BOOL isSetting(NSString *key) {
+     for (NSString *local in @[@"spotifyglass.adblock.counts", @"spotifyglass.privacy.counts", @"spotifyglass.update.",
+                               @"spotifyglass.webRemote.", @"spotifyglass.musicRecognition.",
+                               @"spotifyglass.signing.", @"spotifyglass.onboarding.", @"spotifyglass.navbar.stock",
+-                              @"spotifyglass.redesign.navbar.stock", SGKeyAutoMixSaved, @"spotifyglass.automix.pairs",
++                              @"spotifyglass.redesign.navbar.stock", SGRKeyAppleMusic, SGKeyAutoMixSaved, @"spotifyglass.automix.pairs",
+                               @"spotifyglass.lossless.savedQuality", @"spotifyglass.liveActivity.startedAt",
+                               @"spotifyglass.font.file", @"spotifyglass.font.name", @"spotifyglass.font.retired", @"spotifyglass.localFiles.",
+                               @"spotifyglass.localfiles.imported", SGKeyDSPUserPresets, SGKeyDSPOutputs, SGKeyDSPTrackBaseline]) {
+diff --git a/tweak/Sources/App/Appearance/AppleMusic.h b/tweak/Sources/App/Appearance/AppleMusic.h
+new file mode 100644
+index 0000000..c59fb34
+--- /dev/null
++++ b/tweak/Sources/App/Appearance/AppleMusic.h
+@@ -0,0 +1,4 @@
++// The Apple Music look's own settings page, opened from a row of its own beside Mod Settings (App/ModSettings.x).
++#import <UIKit/UIKit.h>
++
++UIViewController *SGAppleMusicPage(void);
+diff --git a/tweak/Sources/App/Appearance/AppleMusic.m b/tweak/Sources/App/Appearance/AppleMusic.m
+new file mode 100644
+index 0000000..75ce17b
+--- /dev/null
++++ b/tweak/Sources/App/Appearance/AppleMusic.m
+@@ -0,0 +1,185 @@
++// AppleMusic.h says what this is. The page only stores the switch. The settings behind it change as the next launch
++// begins, before anything has read them, so the screens on show never draw half of one look and half of the other.
++#import "Core/SGCore.h"
++#import "Core/SGVisualMode.h"
++#import "Settings/SGModPage.h"
++#import "Settings/SGPageStyle.h"
++#import "App/Pages.h"
++#import "Redesigned/Album/Album.h"
++#import "Redesigned/Artist/Artist.h"
++#import "Redesigned/Home/Home.h"
++#import "Redesigned/Home/SGRPageAmbient.h"
++#import "Redesigned/Kit/SGRAccent.h"
++#import "Redesigned/Kit/SGRAppleMusic.h"
++#import "Redesigned/Kit/SGRHeaderInfo.h"
++#import "Redesigned/Kit/SGRLayout.h"
++#import "Redesigned/Kit/SGRMotionPolicy.h"
++#import "Redesigned/Kit/SGRPlayingBarsView.h"
++#import "Redesigned/Kit/SGRRefinements.h"
++#import "Redesigned/Lyrics/LyricsLook.h"
++#import "Redesigned/Navbar/Navbar.h"
++#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
++#import "Redesigned/Player/Player.h"
++#import "Redesigned/Playlist/Playlist.h"
++#import "Redesigned/Radio/RadioPlacement.h"
++#import "Redesigned/Search/Search.h"
++#import "Redesigned/Theme/AppLook.h"
++#import "Redesigned/Theme/PlayerSkin.h"
++#import "Redesigned/Theme/SGRThemeStore.h"
++#import "Shared/Fonts/Fonts.h"
++#import "AppleMusic.h"
++
++// PlayerArtwork.x and PlayerMorph.x.
++extern NSString *const SGRKeyPlayerShrinkOnPause;
++extern NSString *const SGRKeyPlayerPullUp;
++
++#pragma mark - the settings behind the switch
++
++static NSDictionary<NSString *, id> *lookValues(void) {
++    NSMutableDictionary<NSString *, id> *values = [@{
++        SGKeyRedesign: @YES,
++        // Everywhere: Apple Music's red, its springs without a bounce, and its marks on a song.
++        SGRKeyAccent: @(SGAppleMusicRed),
++        SGRKeyMotionMode: @(SGRMotionStandard),
++        SGRKeyExplicitBadgeStyle: @(SGRExplicitBadgeE),
++        SGRKeySavedMark: @(SGRSavedMarkPlainCheck),
++        SGRKeyPlayingBars: @YES,
++        // The tab bar, its tabs named and with Radio among them (Redesigned/Navbar/NavbarLayout.m has the order).
++        SGRKeyRadioPlacement: @(SGRRadioTab),
++        SGRKeyNavbarHideLabels: @NO,
++        // The mini player: a rounded cover, the artist under the title, play and next, no progress line.
++        SGRKeyBarArtworkShape: @(SGRBarArtworkShapeRoundedSquare),
++        SGRKeyBarArtistPosition: @(SGRBarArtistUnder),
++        SGRKeyBarControls: @(SGRBarPlayNext),
++        SGRHideBarProgress: @YES,
++        // The player: the cover blurred and turning behind it, a star beside the title, and the queue inside the
++        // player with shuffle and repeat over it, which is where Apple Music keeps the two.
++        SGRKeyPlayerBackground: @(SGRPlayerBackgroundFluid),
++        SGRKeyPlayerArtworkBackground: @(SGRPlayerBackgroundFluid),
++        SGRKeyPlayerAddStyle: @(SGRPlayerAddStyleStar),
++        SGRKeyPlayerQueueStyle: @(SGRPlayerQueueStyleMusic),
++        SGRKeyPlayerHideShuffle: @YES,
++        SGRKeyPlayerHideRepeat: @YES,
++        // Home: the large cards under their heading, and no grid of shortcuts.
++        SGRKeyHomeTopPicksHeading: @YES,
++        SGRKeyHomeHideShortcuts: @YES,
++        SGRKeyPageAmbient: @NO,
++        SGRKeySearchGlow: @NO,
++        // Albums and artists.
++        SGRKeyAlbumTrackNumbers: @YES,
++        SGRKeyAlbumGenre: @YES,
++        SGRKeyArtistRoundPlay: @YES,
++    } mutableCopy];
++    // On until switched off, but off after Mod Settings' reset (SGKeyStock), so the look stores them itself.
++    for (NSString *key in @[SGRHideBarConnect, SGRKeyNavbar, SGRKeyNavbarSymbols, SGRKeyNavbarMinimize, SGRKeyNavbarFade,
++                            SGRKeyHomeLook, SGRKeyHomeTopPicks, SGRKeyHomeTopPicksColour, SGRKeySearchGlassCards,
++                            SGRKeySearchHideWatchFeeds, SGRKeySearchHideOther, SGRKeyPlayerVolume, SGRKeyPlayerMusicIcons,
++                            SGRKeyPlayerRollingDigits, SGRKeyPlayerShrinkOnPause, SGRKeyPlayerPullUp, SGRKeyPlayerQueueHistory,
++                            SGRKeyAlbumMotion, SGRKeyAlbumHideTrackArtists, SGRKeyArtistMotion, SGRKeyArtistLogo,
++                            SGRKeyArtistHideVideos, SGRKeyArtistHideTabs, SGRKeyPlaylistMotion, SGRKeyPlaylistCreatorLine,
++                            SGRKeyPlaylistDescription, SGRKeyPlaylistHideCuration, SGRKeyPlaylistMenuSortMix,
++                            SGRKeyPageTitleWhenScrolled]) values[key] = @YES;
++    // The warning the page showed stands in for Mod Settings' own (Core/SGUIMode.h).
++    if (!SGRedesignAvailable()) values[SGKeyRedesignUntested] = @YES;
++    return values;
++}
++
++// Choices that draw another look over this one. Unset, each part has its first form, which is Apple Music's.
++static NSArray<NSString *> *lookUnset(void) {
++    return [SGRNavbarStoredKeys() arrayByAddingObjectsFromArray:@[
++        SGKeyVisualMode, SGRKeyLook, SGRKeyTheme, SGKeyAppFont, SGRKeyAccentAuto, SGRKeyHomeLayout, SGRKeyHomeTopPicksStyle,
++        SGRKeyPlayerStyle, SGRKeyPlayerCoverShape, SGRKeyPlayerCoverSize, SGRKeyPlayerCoverCD, SGRKeyLyricsStyle,
++        SGRKeyAlbumHeaderStyle, SGRKeyAlbumDisc, SGRKeyPlaylistHeaderStyle, SGRKeyPlaylistDisc, SGRKeyArtistPhotoStyle,
++        SGRKeyBarCompact,
++    ]];
++}
++
++static void applyLook(NSUserDefaults *store) {
++    NSDictionary<NSString *, id> *values = lookValues();
++    NSArray<NSString *> *keys = [values.allKeys arrayByAddingObjectsFromArray:lookUnset()];
++    NSMutableDictionary<NSString *, id> *held = [NSMutableDictionary dictionary];
++    for (NSString *key in keys) {
++        id value = [store objectForKey:key];
++        if (value) held[key] = value;
++    }
++    // Kept first: a launch that ends halfway still has what to go back to.
++    [store setObject:@{@"keys": keys, @"values": held} forKey:SGRKeyAppleMusicBefore];
++    for (NSString *key in keys) {
++        if (values[key]) [store setObject:values[key] forKey:key];
++        else [store removeObjectForKey:key];
++    }
++}
++
++static void restoreBefore(NSUserDefaults *store) {
++    NSDictionary *before = [store dictionaryForKey:SGRKeyAppleMusicBefore];
++    NSArray *keys = [before[@"keys"] isKindOfClass:NSArray.class] ? before[@"keys"] : @[];
++    NSDictionary *held = [before[@"values"] isKindOfClass:NSDictionary.class] ? before[@"values"] : @{};
++    for (NSString *key in keys) {
++        if (![key isKindOfClass:NSString.class]) continue;
++        if (held[key]) [store setObject:held[key] forKey:key];
++        else [store removeObjectForKey:key];
++    }
++    [store removeObjectForKey:SGRKeyAppleMusicBefore];
++}
++
++// +load runs before any constructor of this image, and the constructors are the first to read these settings.
++@interface SGAppleMusicLook : NSObject
++@end
++@implementation SGAppleMusicLook
+++ (void)load {
++    @autoreleasepool {
++        BOOL wanted = SGRAppleMusicWanted();
++        if (wanted == SGRAppleMusicApplied()) return;
++        NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
++        if (wanted) applyLook(store);
++        else restoreBefore(store);
++        SGPrefsChanged();
++        SGLog(@"apple music look: %@", wanted ? @"stored" : @"taken back");
++    }
++}
 +@end
 +
++#pragma mark - the page
++
++// Off too when the redesign under it was switched off in Mod Settings.
++static BOOL lookOn(void) {
++    return SGRAppleMusicWanted() && (!SGRAppleMusicApplied() || SGRedesignedUIStored());
++}
++
++static void turnOn(void) {
++    SGSetEnabled(SGRKeyAppleMusic, YES);
++    if (SGRAppleMusicApplied() && !SGRedesignedUIStored()) SGSetRedesignedUI(YES);
++}
++
++static void warnThenTurnOn(void) {
++    UIAlertController *alert = [UIAlertController alertControllerWithTitle:SGL(@"settings.redesign.confirm.alert.title", @"Turn On the Redesign?")
++        message:[SGRedesignUntestedWarning() stringByAppendingString:SGL(@"settings.redesign.confirm_restart.alert.message", @"\n\nSpotify restarts to turn it on.")]
++        preferredStyle:UIAlertControllerStyleAlert];
++    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"common.cancel", @"Cancel") style:UIAlertActionStyleCancel handler:nil]];
++    [alert addAction:[UIAlertAction actionWithTitle:SGL(@"settings.redesign.action.turn_on_and_restart", @"Turn On and Restart") style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
++        SGSetEnabled(SGRKeyAppleMusicUntested, YES);
++        turnOn();
++        SGRestartSpotify();
++    }]];
++    SGPresentDark(alert);
++    [SGTopController() presentViewController:alert animated:YES completion:nil];
++}
++
++UIViewController *SGAppleMusicPage(void) {
++    SGModRow *look = SGBlockSwitchRow(@"Apple Music UI", @"Every page of Spotify in Apple Music's style",
++        ^BOOL { return lookOn(); }, ^(BOOL on) {
++            if (!on) SGSetEnabled(SGRKeyAppleMusic, NO);
++            else if (SGRedesignAvailable()) turnOn();
++            else warnThenTurnOn();
++        });
++    look.changed = ^(BOOL on) {};   // the page reads the switch again: below iOS 26 it stays off until the warning is accepted
++    look = SGNeedsRestart(SGSearchIdentified(SGWithTile(look, @"music.note", SGColorRGB(SGAppleMusicRed)), SGRKeyAppleMusic));
++
++    SGModRow *restart = SGActionRow(SGL(@"settings.redesign.restart.alert.title", @"Restart Spotify"), nil, ^{ SGRestartSpotify(); });
++    restart.visible = ^BOOL { return lookOn() != SGRAppleMusic(); };
++
++    SGModPage *page = [[SGModPage alloc] initWithTitle:@"Apple Music UI" intro:nil sections:@[SGSection(nil, @[look, restart])]
++        footer:@"Turning this on or off takes effect when Spotify restarts. Turning it off puts your earlier appearance settings back."];
++    page.tiles = YES;
++    return page;
++}
+diff --git a/tweak/Sources/App/ModSettings.x b/tweak/Sources/App/ModSettings.x
+index c8edb2b..9d28188 100644
+--- a/tweak/Sources/App/ModSettings.x
++++ b/tweak/Sources/App/ModSettings.x
+@@ -73,8 +73,11 @@
+ #import "Redesigned/Artist/Artist.h"
+ #import "Redesigned/Playlist/Playlist.h"
+ #import "Pages.h"
++#import "App/Appearance/AppleMusic.h"
+ 
  static const CGFloat kRowHeight = 56;
++// Mod Settings and, above it, the Apple Music look's own row: twice kRowHeight.
++static const CGFloat kRowsHeight = 112;
  static char kRowKey, kInsetKey;
  
-@@ -442,7 +446,9 @@ static UIViewController *modSettingsPage(void) {
-     SGModRow *party = foundBy(pageRow(SGL(@"party.title", @"Listening Party"), @"person.2.wave.2.fill", UIColor.systemTealColor,
-         ^UIViewController *{ return SGListeningPartyPage(); }), namedFor(@"listeningParty"),
-         SGL(@"party.keywords", @"listen together sync host guest room code"));
--    [outside addObjectsFromArray:@[pip, airpods, remote, recognition, party]];
-+    SGModRow *grid = pageRow(@"ArtistGrid", @"music.note.list", UIColor.systemBlueColor,
-+        ^UIViewController *{ return [SGGridResults browser]; });
-+    [outside addObjectsFromArray:@[grid, pip, airpods, remote, recognition, party]];
-     for (SGModRow *row in outside) row.tint = SGColorRGB(0xDB5F00);
-     [sections addObject:SGSection(SGL(@"settings.main.outside.header", @"Outside Spotify & devices"), outside)];
-     NSMutableArray *privacy = [NSMutableArray arrayWithObject:
+ // Fast-path table of collection views with kRowKey attached (raw addresses, never dereferenced),
+@@ -512,10 +515,19 @@ static UIViewController *modSettingsPage(void) {
+ @interface SGModSettingsRow : UIControl
+ @property (nonatomic) BOOL drawer;
+ @property (nonatomic, weak) UIView *drawerPage;
++// The row placed above this one, in the same list for as long as this one is.
++@property (nonatomic, strong) SGModSettingsRow *above;
++- (NSString *)entryTitle;
++- (NSString *)entrySymbol;
++- (UIViewController *)entryPage;
+ - (void)trackForList:(UICollectionView *)list;
+ - (void)untrack;
+ @end
+ 
++// The Apple Music look's page, apart from Mod Settings.
++@interface SGAppleMusicRow : SGModSettingsRow
++@end
++
+ @implementation SGModSettingsRow {
+     UIImageView *_icon;
+     UILabel *_title;
+@@ -527,9 +539,9 @@ static UIViewController *modSettingsPage(void) {
+ - (instancetype)initWithFrame:(CGRect)frame {
+     if (!(self = [super initWithFrame:frame])) return nil;
+     _trackSlot = -1;
+-    _icon = SGSymbolView(@"slider.horizontal.3", 20, UIImageSymbolWeightRegular, 24);
++    _icon = SGSymbolView([self entrySymbol], 20, UIImageSymbolWeightRegular, 24);
+     _title = [UILabel new];
+-    _title.text = SGL(@"settings.main.entry.title", @"Mod Settings");
++    _title.text = [self entryTitle];
+     _title.textColor = UIColor.whiteColor;
+     _chevron = SGSymbolView(@"chevron.right", 11, UIImageSymbolWeightSemibold, 12);
+     for (UIView *v in @[_icon, _title, _chevron]) [self addSubview:v];
+@@ -537,6 +549,10 @@ static UIViewController *modSettingsPage(void) {
+     return self;
+ }
+ 
++- (NSString *)entryTitle { return SGL(@"settings.main.entry.title", @"Mod Settings"); }
++- (NSString *)entrySymbol { return @"slider.horizontal.3"; }
++- (UIViewController *)entryPage { return modSettingsPage(); }
++
+ - (void)trackForList:(UICollectionView *)list {
+     if (!list) return;
+     uintptr_t addr = (uintptr_t)list;
+@@ -583,6 +599,11 @@ static UIViewController *modSettingsPage(void) {
+     BOOL accent = [note.name isEqual:SGRAccentDidChangeNotification];
+     if (!accent && self.drawerPage) SGRDrawerPage(self.drawerPage);
+     if (self.superview) SGRDrawerList((UICollectionView *)self.superview, accent);
++    [self drawEntry:accent];
++    [self.above drawEntry:accent];
++}
++
++- (void)drawEntry:(BOOL)accent {
+     SGRDrawerEntry(self, _icon, _title, accent);
+ }
+ 
+@@ -628,17 +649,35 @@ static UIViewController *settingsListIn(UIViewController *page, Class kind) {
+     }
+     UIViewController *presenting = self.drawer ? owner.presentingViewController : nil;
+     if (!presenting) {
+-        SGShowPage(owner, modSettingsPage());
++        SGShowPage(owner, [self entryPage]);
+         return;
+     }
+     [presenting dismissViewControllerAnimated:YES completion:^{
+         UINavigationController *nav = (UINavigationController *)settingsListIn(presenting, UINavigationController.class);
+-        SGShowPage(nav.topViewController ?: presenting, modSettingsPage());
++        SGShowPage(nav.topViewController ?: presenting, [self entryPage]);
+     }];
+ }
+ 
+ @end
+ 
++@implementation SGAppleMusicRow
++- (NSString *)entryTitle { return @"Apple Music UI"; }
++- (NSString *)entrySymbol { return @"music.note"; }
++- (UIViewController *)entryPage { return SGAppleMusicPage(); }
++@end
++
++static SGModSettingsRow *newRow(BOOL drawer) {
++    SGModSettingsRow *row = [[SGModSettingsRow alloc] initWithFrame:CGRectZero];
++    row.above = [[SGAppleMusicRow alloc] initWithFrame:CGRectZero];
++    row.drawer = row.above.drawer = drawer;
++    return row;
++}
++
++static void addRow(UICollectionView *list, SGModSettingsRow *row) {
++    if (row.superview != list) [list addSubview:row];
++    if (row.above.superview != list) [list addSubview:row.above];
++}
++
+ // The tab bar's controller holds no stack itself; the selected tab's sits among its parent's children.
+ void SGOpenModSettings(UIView *source) {
+     UIViewController *owner = nil;
+@@ -651,23 +690,27 @@ void SGOpenModSettings(UIView *source) {
+     SGShowPage(nav.topViewController ?: SGTopController(), modSettingsPage());
+ }
+ 
+-// At the end of the settings list, or above the first row of the drawer's, with the inset for it
++// At the end of the settings list, or above the first row of the drawer's, with the inset for both rows
+ // added again whenever Spotify resets the inset.
+ static void placeRow(UICollectionView *list, SGModSettingsRow *row) {
+     SGAdoptFonts(list, row);
+     CGFloat bottom = list.contentSize.height;
+-    row.hidden = !row.drawer && bottom <= 0;
++    row.hidden = row.above.hidden = !row.drawer && bottom <= 0;
+     // UIKit counter-mirrors cells in a flipped collection, but this is a direct subview.
+     BOOL mirrored = [list convertPoint:CGPointMake(1, 0) toView:list.superview].x < [list convertPoint:CGPointZero toView:list.superview].x;
+-    row.transform = CGAffineTransformMakeScale(mirrored ? -1 : 1, 1);
+-    row.bounds = CGRectMake(0, 0, list.bounds.size.width, kRowHeight);
+-    row.center = CGPointMake(list.bounds.size.width / 2, row.drawer ? -kRowHeight / 2 : bottom + kRowHeight / 2);
++    CGFloat top = row.drawer ? -kRowsHeight : bottom;
++    for (SGModSettingsRow *each in @[row.above, row]) {
++        each.transform = CGAffineTransformMakeScale(mirrored ? -1 : 1, 1);
++        each.bounds = CGRectMake(0, 0, list.bounds.size.width, kRowHeight);
++        each.center = CGPointMake(list.bounds.size.width / 2, top + kRowHeight / 2);
++        top += kRowHeight;
++    }
+ 
+     UIEdgeInsets inset = list.contentInset;
+     NSNumber *applied = objc_getAssociatedObject(list, &kInsetKey);
+     CGFloat *edge = row.drawer ? &inset.top : &inset.bottom;
+     if (applied && *edge == applied.doubleValue) return;
+-    *edge += kRowHeight;
++    *edge += kRowsHeight;
+     objc_setAssociatedObject(list, &kInsetKey, @(*edge), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+     list.contentInset = inset;
+ }
+@@ -702,20 +745,21 @@ static BOOL isSettingsRoot(UIViewController *list) {
+             NSNumber *applied = objc_getAssociatedObject(list, &kInsetKey);
+             objc_setAssociatedObject(list, &kInsetKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+             [row untrack];
++            [row.above removeFromSuperview];
+             [row removeFromSuperview];
+             objc_setAssociatedObject(sub, &kRowKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+             UIEdgeInsets inset = list.contentInset;
+             if (row && applied && inset.bottom == applied.doubleValue) {
+-                inset.bottom -= kRowHeight;
++                inset.bottom -= kRowsHeight;
+                 list.contentInset = inset;
+             }
+             continue;
+         }
+         if (row) continue;
+-        row = [[SGModSettingsRow alloc] initWithFrame:CGRectZero];
++        row = newRow(NO);
+         [row trackForList:(UICollectionView *)sub];
+         objc_setAssociatedObject(sub, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+-        [sub addSubview:row];
++        addRow((UICollectionView *)sub, row);
+     }
+ }
+ %end
+@@ -733,8 +777,7 @@ static Class sg_drawerList;
+ static SGModSettingsRow *attachDrawerRow(UICollectionView *list) {
+     SGModSettingsRow *row = objc_getAssociatedObject(list, &kRowKey);
+     if (!row) {
+-        row = [[SGModSettingsRow alloc] initWithFrame:CGRectZero];
+-        row.drawer = YES;
++        row = newRow(YES);
+         if (SGRedesignedUI()) {
+             for (NSString *name in @[SGRAccentDidChangeNotification, SGPageThemeDidChange,
+                                     UIAccessibilityReduceTransparencyStatusDidChangeNotification,
+@@ -744,7 +787,7 @@ static SGModSettingsRow *attachDrawerRow(UICollectionView *list) {
+         [row trackForList:list];
+         objc_setAssociatedObject(list, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+     }
+-    if (row.superview != list) [list addSubview:row];
++    addRow(list, row);
+     return row;
+ }
+ 
+@@ -773,7 +816,7 @@ static SGModSettingsRow *attachDrawerRow(UICollectionView *list) {
+     if (!drawer && !isTrackedList(self)) return;
+     SGModSettingsRow *row = drawer ? attachDrawerRow(self) : objc_getAssociatedObject(self, &kRowKey);
+     if (!row) return;
+-    if (row.superview != self) [self addSubview:row];
++    addRow(self, row);
+     placeRow(self, row);
+     if (row.drawer && SGRedesignedUI()) SGRDrawerList(self, NO);
+ }
 diff --git a/tweak/Sources/App/Onboarding/WhatsNew.m b/tweak/Sources/App/Onboarding/WhatsNew.m
 index 6f12a97..1ecb45c 100644
 --- a/tweak/Sources/App/Onboarding/WhatsNew.m
@@ -86,512 +480,313 @@ index 5ec0057..95ba8fc 100644
                                      SGL(@"settings.player.audio_quality.subtitle", @"The quality Spotify plays the song in, under the progress bar"),
                                      SGKeyPlayerAudioQuality);
      quality.changed = ^(BOOL on) { SGAudioQualitySettingChanged(); };
-diff --git a/tweak/Sources/Shared/ArtistGrid/GridData.swift b/tweak/Sources/Shared/ArtistGrid/GridData.swift
+diff --git a/tweak/Sources/Redesigned/Home/HomeHeadings.x b/tweak/Sources/Redesigned/Home/HomeHeadings.x
+index 60a212c..5966e60 100644
+--- a/tweak/Sources/Redesigned/Home/HomeHeadings.x
++++ b/tweak/Sources/Redesigned/Home/HomeHeadings.x
+@@ -21,6 +21,7 @@
+ // of the button's stack, 0 wide while it is not offered.
+ #import "Core/SGCore.h"
+ #import "Redesigned/Kit/SGRKit.h"
++#import "Redesigned/Kit/SGRAppleMusic.h"
+ #import "Redesigned/Theme/SGRTheme.h"
+ #import "Home.h"
+ #import "HomeCaptions.inc"
+@@ -263,9 +264,11 @@ static UILabel *headingLine(UIView *button, const void *key, UILabel *source, NS
+     return line;
+ }
+ 
+-// The shelf owns its height. Scale Title 3 into the line space left by the overline.
++// The shelf owns its height. Scale Title 3 into the line space left by the overline. The Apple Music look starts from
++// Title 2, that app's size, and comes down to Title 3 where the shelf has no more room.
+ static UIFont *headingFont(UIView *heading, UILabel *subtitle, BOOL beside) {
+-    UIFont *font = SGCategoryCappedFont(UIFontTextStyleTitle3, UIFontWeightBold, heading.traitCollection.preferredContentSizeCategory);
++    UIFont *font = SGCategoryCappedFont(SGRAppleMusic() ? UIFontTextStyleTitle2 : UIFontTextStyleTitle3, UIFontWeightBold,
++                                        heading.traitCollection.preferredContentSizeCategory);
+     CGFloat space = heading.bounds.size.height;
+     if (subtitle && !beside) space -= ceil(subtitle.font.lineHeight);
+     if (space > 0 && font.lineHeight > space) {
+diff --git a/tweak/Sources/Redesigned/Kit/SGRAppleMusic.h b/tweak/Sources/Redesigned/Kit/SGRAppleMusic.h
 new file mode 100644
-index 0000000..1160274
+index 0000000..3884719
 --- /dev/null
-+++ b/tweak/Sources/Shared/ArtistGrid/GridData.swift
-@@ -0,0 +1,70 @@
-+import Foundation
-+
-+enum GridData {
-+    struct Artist {
-+        let name: String
-+        let id: String
-+    }
-+    struct Song {
-+        let title: String
-+        let era: String
-+        let links: [String]
-+        let index: String
-+    }
-+    static func fold(_ s: String) -> String {
-+        s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-+            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-+    }
-+    static func directory(_ data: Data) -> [Artist] {
-+        guard data.count <= 2_000_000, let csv = String(data: data, encoding: .utf8) else { return [] }
-+        var rows = [[String]](), row = [String](), value = "", quoted = false
-+        let text = csv.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\u{feff}", with: "") + "\n"
-+        var i = text.startIndex
-+        while i < text.endIndex {
-+            let c = text[i]
-+            i = text.index(after: i)
-+            if c == "\"" {
-+                if quoted && i < text.endIndex && text[i] == "\"" { value.append(c); i = text.index(after: i) }
-+                else { quoted.toggle() }
-+            } else if !quoted && (c == "," || c.isNewline) {
-+                row.append(value.trimmingCharacters(in: .whitespacesAndNewlines))
-+                value = ""
-+                if c.isNewline { rows.append(row); row = [] }
-+            } else { value.append(c) }
-+        }
-+        guard let header = rows.first, let n = header.firstIndex(of: "name"), let u = header.firstIndex(of: "url") else { return [] }
-+        let active = header.firstIndex(of: "links_work")
-+        var seen = Set<String>()
-+        return rows.dropFirst().compactMap { fields -> Artist? in
-+            guard fields.count == header.count, !fields[n].isEmpty else { return nil }
-+            if let active = active, fields[active] != "1" { return nil }
-+            let id = fields[u]
-+            guard id.range(of: "^[a-zA-Z0-9_-]{20,160}$", options: .regularExpression) != nil,
-+                  seen.insert(id).inserted else { return nil }
-+            return Artist(name: fields[n], id: id)
-+        }
-+    }
-+    static func songs(_ data: Data, artist: Artist) -> [Song] {
-+        typealias Object = [String:Any]
-+        guard data.count <= 32_000_000, let root = (try? JSONSerialization.jsonObject(with: data)) as? Object else { return [] }
-+        var result = [Song]()
-+        func add(_ rows: [Object], _ era: String) {
-+            for track in rows {
-+                let name = track["name"] as? Object
-+                guard let title = (name?["title"] as? String) ?? (name?["raw"] as? String), !title.isEmpty else { continue }
-+                let period = track["era"] as? String ?? era
-+                var links = [String]()
-+                for link in track["links"] as? [Object] ?? [] {
-+                    guard let raw = link["url"] as? String, raw.utf8.count <= 4096,
-+                          let url = URLComponents(string: raw), ["https","http"].contains(url.scheme?.lowercased() ?? ""),
-+                          url.host?.isEmpty == false, url.user == nil, url.password == nil, !links.contains(raw) else { continue }
-+                    links.append(raw)
-+                }
-+                result.append(Song(title: title, era: period, links: links, index: fold(artist.name + " " + title + " " + period)))
-+            }
-+        }
-+        for era in root["eras"] as? [Object] ?? [] { add(era["tracks"] as? [Object] ?? [], era["name"] as? String ?? "") }
-+        if result.isEmpty { add(root["tracks"] as? [Object] ?? [], "") }
-+        return result
-+    }
-+}
-diff --git a/tweak/Sources/Shared/ArtistGrid/GridResults.swift b/tweak/Sources/Shared/ArtistGrid/GridResults.swift
-new file mode 100644
-index 0000000..01216b7
---- /dev/null
-+++ b/tweak/Sources/Shared/ArtistGrid/GridResults.swift
-@@ -0,0 +1,345 @@
-+import UIKit
-+
-+private final class GridAPI {
-+    static let shared = GridAPI()
-+    typealias Artist = GridData.Artist
-+    private(set) var artists = [Artist]()
-+    private(set) var library = [String:[GridData.Song]]()
-+    private(set) var loading = Set<String>()
-+    private(set) var errors = Set<String>()
-+    private var tasks = [String:URLSessionDataTask]()
-+    private var order = [String]()
-+    static let change = Notification.Name("sg.artistgrid.index.changed")
-+    private let session: URLSession = {
-+        let config = URLSessionConfiguration.ephemeral
-+        config.httpShouldSetCookies = false
-+        config.urlCredentialStorage = nil
-+        config.timeoutIntervalForRequest = 18
-+        config.timeoutIntervalForResource = 45
-+        return URLSession(configuration: config)
-+    }()
-+    func load(_ artist: Artist? = nil) {
-+        let key = artist?.id ?? ""
-+        guard !loading.contains(key) else { return }
-+        let address = artist == nil ? "https://artists.artistgrid.cx/artists.csv" : "https://trackerapi.artistgrid.cx/sh/\(key)/"
-+        guard let url = URL(string: address) else { return }
-+        loading.insert(key)
-+        errors.remove(key)
-+        let task = session.dataTask(with: url) { data, response, _ in
-+            let ok = (response as? HTTPURLResponse)?.statusCode == 200 && response?.url?.host == url.host
-+            let body = ok ? data ?? Data() : Data()
-+            let directory = artist == nil ? GridData.directory(body) : []
-+            let tracks = artist.map { GridData.songs(body, artist: $0) } ?? []
-+            DispatchQueue.main.async {
-+                self.loading.remove(key)
-+                self.tasks.removeValue(forKey: key)
-+                if !directory.isEmpty { self.artists = directory }
-+                else if !tracks.isEmpty {
-+                    self.order.removeAll { $0 == key }
-+                    self.order.append(key)
-+                    if self.order.count > 12 { self.library.removeValue(forKey: self.order.removeFirst()) }
-+                    self.library[key] = tracks
-+                } else { self.errors.insert(key) }
-+                NotificationCenter.default.post(name: GridAPI.change, object: nil)
-+            }
-+        }
-+        tasks[key] = task
-+        task.resume()
-+    }
-+}
-+
-+@objc(SGGridResults)
-+final class SGGridResults: NSObject {
-+    @objc static func browser() -> UIViewController { GridBrowser() }
-+    fileprivate func bind(_ host: UIScrollView, _ input: UITextField) {
-+        list = host
-+        observe(input)
-+        read()
-+    }
-+    private static var association: UInt8 = 0
-+    private weak var list: UIScrollView?
-+    private weak var field: UIView?
-+    private let rail = UIScrollView()
-+    private let heading = UILabel()
-+    private let panel = UIView()
-+    private var pending: DispatchWorkItem?
-+    private var query = ""
-+    private var base: CGFloat?
-+    private var updating = false
-+    private let height: CGFloat = 94
-+    private let api = GridAPI.shared
-+    private var page = 0
-+    private var revision = 0
-+    private let filtering = DispatchQueue(label: "artistgrid.filter", qos: .userInitiated)
-+    private var message: String?
-+    private var timer: DispatchWorkItem?
-+    private var stars: Set<String> {
-+        get { Set(UserDefaults.standard.stringArray(forKey: "spotifyglass.artistgrid.stars") ?? []) }
-+        set { UserDefaults.standard.set(Array(newValue), forKey: "spotifyglass.artistgrid.stars") }
-+    }
-+    @objc(syncList:field:) static func sync(_ list: UICollectionView, field: UIView?) {
-+        let current = objc_getAssociatedObject(list, &association) as? SGGridResults
-+        guard let field = field else {
-+            current?.detach()
-+            objc_setAssociatedObject(list, &association, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-+            return
-+        }
-+        let grid = current ?? SGGridResults()
-+        if current == nil {
-+            objc_setAssociatedObject(list, &association, grid, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-+            grid.list = list
-+        }
-+        if grid.field !== field { grid.observe(field) }
-+        grid.read()
-+        if grid.base != nil { grid.place(true) }
-+    }
-+    private func observe(_ view: UIView) {
-+        field = view
-+        let center = NotificationCenter.default
-+        center.removeObserver(self)
-+        for name in [UITextView.textDidChangeNotification, UITextField.textDidChangeNotification] {
-+            center.addObserver(self, selector: #selector(read), name: name, object: view)
-+        }
-+        center.addObserver(self, selector: #selector(refresh), name: GridAPI.change, object: nil)
-+        heading.font = .systemFont(ofSize: 12, weight: .bold)
-+        heading.textColor = .secondaryLabel
-+        panel.addSubview(heading)
-+        panel.addSubview(rail)
-+        rail.showsHorizontalScrollIndicator = false
-+        rail.alwaysBounceHorizontal = true
-+    }
-+    private func detach() {
-+        revision += 1
-+        pending?.cancel()
-+        timer?.cancel()
-+        NotificationCenter.default.removeObserver(self)
-+        place(false)
-+    }
-+    @objc private func read() {
-+        let text = (field as? UITextView)?.text ?? (field as? UITextField)?.text ?? ""
-+        if query.isEmpty && text.isEmpty { return }
-+        let next = GridData.fold(text)
-+        guard next != query else { return }
-+        revision += 1
-+        rail.isUserInteractionEnabled = false
-+        panel.isHidden = true
-+        query = next
-+        page = 0
-+        message = nil
-+        pending?.cancel()
-+        place(false)
-+        if next.count < 2 { return }
-+        let work = DispatchWorkItem { [weak self] in
-+            guard let self = self, self.query == next, self.list?.window != nil else { return }
-+            if self.api.artists.isEmpty { self.api.load() }
-+            self.refresh()
-+        }
-+        pending = work
-+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
-+    }
-+    // Reserve only our band above the original content. Never become the host's data source.
-+    private func place(_ show: Bool) {
-+        guard !updating, let list = list else { return }
-+        updating = true
-+        defer { updating = false }
-+        var inset = list.contentInset
-+        let old = list.adjustedContentInset.top
-+        let atTop = list.contentOffset.y <= -old + 1
-+        if show {
-+            if base == nil || abs(inset.top - ((base ?? 0) + height)) > 0.5 {
-+                base = inset.top
-+                inset.top += height
-+                list.contentInset = inset
-+                if atTop { list.contentOffset.y = -list.adjustedContentInset.top }
-+            }
-+            if panel.superview !== list { list.addSubview(panel) }
-+            let width = list.bounds.width
-+            panel.frame = CGRect(x: 0, y: -height, width: width, height: height)
-+            heading.frame = CGRect(x: 16, y: 1, width: max(0, width - 32), height: 22)
-+            rail.frame = CGRect(x: 0, y: 24, width: width, height: 66)
-+        } else if let original = base {
-+            base = nil
-+            panel.removeFromSuperview()
-+            if abs(inset.top - original - height) < 0.5 {
-+                inset.top = original
-+                list.contentInset = inset
-+                if atTop { list.contentOffset.y = -list.adjustedContentInset.top }
-+            }
-+        }
-+    }
-+    private func note(_ text: String) {
-+        timer?.cancel()
-+        message = text
-+        heading.text = text
-+        UIAccessibility.post(notification: .announcement, argument: text)
-+        let clear = DispatchWorkItem { [weak self] in
-+            self?.message = nil
-+            self?.heading.text = "ArtistGrid"
-+        }
-+        timer = clear
-+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: clear)
-+    }
-+    private func copyLink(_ value: String) {
-+        UIPasteboard.general.string = value
-+        note("ArtistGrid · Link copied")
-+    }
-+    private func card(_ title: String, _ subtitle: String, _ symbol: String, menu: UIMenu? = nil, tap: @escaping () -> Void) {
-+        var config = UIButton.Configuration.tinted()
-+        config.title = title
-+        config.subtitle = subtitle
-+        config.image = UIImage(systemName: symbol)
-+        config.baseForegroundColor = .label
-+        config.imagePadding = 10
-+        config.titleLineBreakMode = .byTruncatingTail
-+        config.subtitleLineBreakMode = .byTruncatingTail
-+        config.cornerStyle = .medium
-+        let button = UIButton(configuration: config, primaryAction: UIAction { _ in tap() })
-+        button.configuration = config
-+        button.contentHorizontalAlignment = .leading
-+        button.menu = menu
-+        button.accessibilityHint = subtitle
-+        let x = max(16, rail.contentSize.width)
-+        button.frame = CGRect(x: x, y: 2, width: min(300, max(220, rail.bounds.width - 68)), height: 60)
-+        rail.addSubview(button)
-+        rail.contentSize = CGSize(width: button.frame.maxX + 12, height: 64)
-+    }
-+    private func load(_ artist: GridData.Artist) {
-+        api.load(artist)
-+        note("ArtistGrid · Loading tracker…")
-+        refresh()
-+    }
-+    @objc private func refresh() {
-+        guard query.count >= 2, list?.window != nil else { return }
-+        let words = self.query.split(separator: " ").map(String.init)
-+        let pins = stars
-+        revision += 1
-+        let version = revision, artists = api.artists, library = api.library, term = self.query
-+        filtering.async { [weak self, query = term] in
-+            var matches = [GridData.Artist]()
-+            var songs = [(GridData.Artist,GridData.Song)]()
-+            for artist in artists {
-+                let key = GridData.fold(artist.name)
-+                if key.contains(query) || query.hasPrefix(key + " ") || (query == "artistgrid" && pins.contains(artist.id)) {
-+                    matches.append(artist)
-+                }
-+                if let entries = library[artist.id] {
-+                    for song in entries where words.allSatisfy({ song.index.contains($0) }) { songs.append((artist,song)) }
-+                }
-+            }
-+            matches.sort {
-+                func rank(_ a: GridData.Artist) -> Int { GridData.fold(a.name) == query ? 0 : pins.contains(a.id) ? 1 : 2 }
-+                return rank($0) < rank($1)
-+            }
-+            DispatchQueue.main.async { [weak self, matches, songs] in
-+                guard let self = self, self.revision == version, self.list?.window != nil else { return }
-+                self.render(matches, songs, pins)
-+            }
-+        }
-+    }
-+    private func render(_ matches: [GridData.Artist], _ songs: [(GridData.Artist,GridData.Song)], _ pins: Set<String>) {
-+        panel.isHidden = false
-+        rail.isUserInteractionEnabled = true
-+        if let first = matches.first, api.library[first.id] == nil, !api.errors.contains(first.id),
-+           (query == GridData.fold(first.name) || query.hasPrefix(GridData.fold(first.name) + " ")),
-+           GridData.fold(first.name).count >= 3, api.loading.count < 2 {
-+            api.load(first)
-+        }
-+        let total = songs.count + matches.count
-+        guard total > 0 || api.errors.contains("") || query == "artistgrid" || !(list is UICollectionView) else { place(false); return }
-+        place(true)
-+        heading.text = message ?? "ArtistGrid"
-+        rail.subviews.compactMap { $0 as? UIButton }.forEach { $0.removeFromSuperview() }
-+        rail.contentSize = .zero
-+        rail.contentOffset = .zero
-+        if total == 0 {
-+            let hint = api.errors.contains("") ? "Retry artist directory" :
-+                api.loading.contains("") ? "Loading artists…" : "No matches · Try an artist name"
-+            card("ArtistGrid", hint, "arrow.clockwise") { [weak self] in self?.api.load() }
-+            return
-+        }
-+        if page * 20 >= total { page = 0 }
-+        if page > 0 { card("Previous", "ArtistGrid", "chevron.left") { [weak self] in self?.page -= 1; self?.refresh() } }
-+        // Keep the best artist first, then show songs before remaining directory hits.
-+        let lead = min(1, matches.count)
-+        for i in (page * 20)..<min(total, (page + 1) * 20) {
-+            if i < lead || i >= songs.count + lead {
-+                let a = matches[i < lead ? i : i - songs.count]
-+                let pinned = pins.contains(a.id)
-+                let star = UIAction(title: pinned ? "Unstar artist" : "Star artist", image: UIImage(systemName: "star")) { [weak self] _ in
-+                    guard let self = self else { return }
-+                    if pinned { self.stars.remove(a.id) } else { self.stars.insert(a.id) }
-+                    self.refresh()
-+                }
-+                let status = api.loading.contains(a.id) ? "Loading…" : api.errors.contains(a.id) ? "Retry tracker" :
-+                    api.library[a.id].map { "\($0.count) songs · Refresh" } ?? "Load songs · Hold to star"
-+                card(a.name, status, pinned ? "star.fill" : "person.crop.circle", menu: UIMenu(children:[star])) { [weak self] in self?.load(a) }
-+            } else {
-+                let (a,song) = songs[i - lead]
-+                let detail = [a.name, song.era].filter { !$0.isEmpty }.joined(separator: " · ")
-+                let choices = song.links.enumerated().map { index, link in
-+                    UIAction(title: "Copy \(index + 1) · \(URLComponents(string: link)?.host ?? "link")") { [weak self] _ in self?.copyLink(link) }
-+                }
-+                card(song.title, detail, song.links.isEmpty ? "link.badge.plus" : "doc.on.doc",
-+                     menu: choices.isEmpty ? nil : UIMenu(children: choices)) { [weak self] in
-+                    if let first = song.links.first { self?.copyLink(first) }
-+                    else { self?.note("ArtistGrid · No link available") }
-+                }
-+            }
-+        }
-+        if total > (page + 1) * 20 { card("More results", "ArtistGrid", "chevron.right") { [weak self] in self?.page += 1; self?.refresh() } }
-+    }
-+}
-+
-+// Accessible even when a Spotify update changes its internal search view classes.
-+private final class GridBrowser: UIViewController {
-+    private let search = UISearchBar()
-+    private let host = UIScrollView()
-+    private let results = SGGridResults()
-+    private let toggle = UISwitch()
-+    override func viewDidLoad() {
-+        super.viewDidLoad()
-+        title = "ArtistGrid"
-+        view.backgroundColor = .systemBackground
-+        search.placeholder = "Artist or loaded song"
-+        search.searchBarStyle = .minimal
-+        search.autocapitalizationType = .none
-+        search.autocorrectionType = .no
-+        let label = UILabel()
-+        label.text = "Show in Spotify Search"
-+        label.font = .preferredFont(forTextStyle: .body)
-+        label.numberOfLines = 0
-+        toggle.accessibilityLabel = label.text
-+        toggle.isOn = UserDefaults.standard.object(forKey: "spotifyglass.artistgrid.inline") as? Bool ?? true
-+        toggle.addTarget(self, action: #selector(toggleChanged), for: .valueChanged)
-+        let row = UIStackView(arrangedSubviews: [label, toggle])
-+        row.alignment = .center
-+        row.spacing = 12
-+        let help = UILabel()
-+        help.font = .preferredFont(forTextStyle: .footnote)
-+        help.numberOfLines = 0
-+        help.textColor = .secondaryLabel
-+        help.text = "Search for an artist first. Tap the artist to load songs, then swipe across the results or search by title. Tap a song to copy its link. Hold for other links.\n\nArtistGrid · AG2 · Numeric audio quality"
-+        let stack = UIStackView(arrangedSubviews: [row, search, host, help])
-+        stack.axis = .vertical
-+        stack.spacing = 12
-+        stack.translatesAutoresizingMaskIntoConstraints = false
-+        view.addSubview(stack)
-+        host.contentInsetAdjustmentBehavior = .never
-+        host.clipsToBounds = true
-+        let guide = view.safeAreaLayoutGuide
-+        NSLayoutConstraint.activate([
-+            stack.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 16),
-+            stack.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -16),
-+            stack.topAnchor.constraint(equalTo: guide.topAnchor, constant: 12),
-+            host.heightAnchor.constraint(equalToConstant: 100)
-+        ])
-+    }
-+    override func viewDidAppear(_ animated: Bool) {
-+        super.viewDidAppear(animated)
-+        results.bind(host, search.searchTextField)
-+    }
-+    @objc private func toggleChanged() {
-+        UserDefaults.standard.set(toggle.isOn, forKey: "spotifyglass.artistgrid.inline")
-+        NotificationCenter.default.post(name: Notification.Name("SGArtistGridInlineChanged"), object: nil)
-+    }
-+}
-diff --git a/tweak/Sources/Shared/ArtistGrid/GridSearch.x b/tweak/Sources/Shared/ArtistGrid/GridSearch.x
-new file mode 100644
-index 0000000..b075548
---- /dev/null
-+++ b/tweak/Sources/Shared/ArtistGrid/GridSearch.x
-@@ -0,0 +1,64 @@
-+#import <UIKit/UIKit.h>
++++ b/tweak/Sources/Redesigned/Kit/SGRAppleMusic.h
+@@ -0,0 +1,22 @@
++// The Apple Music look: one switch over the redesign, on a settings page of its own (App/Appearance/AppleMusic.m), which
++// stores the redesign's settings at Apple Music's values. What no setting reaches is asked for here by the part that
++// draws it, so with the switch off every part draws as it did before.
++// All three keys stay on this install: a settings backup carries neither the switch nor what it put aside.
++// Threading: safe from any thread.
++#import <Foundation/Foundation.h>
 +#import "Core/SGPrefs.h"
-+#import "Core/SGCore.h"
++#import "Core/SGUIMode.h"
 +
-+@interface SGGridResults : NSObject
-++ (void)syncList:(UICollectionView *)list field:(UIView *)field;
-+@end
++// The switch. On from the first launch where the redesign has its material, off until asked for below iOS 26.
++#define SGRKeyAppleMusic @"spotifyglass.redesign.appleMusic"
++// Below iOS 26: the redesign's warning was accepted for this switch.
++#define SGRKeyAppleMusicUntested @"spotifyglass.redesign.appleMusic.untested"
++// What the settings held before the look was stored over them; there only while the look is in place.
++#define SGRKeyAppleMusicBefore @"spotifyglass.redesign.appleMusic.before"
 +
-+static NSHashTable<UICollectionView *> *gridLists;
++// Whether this launch draws the look. Read once, as SGRedesignedUI() is.
++BOOL SGRAppleMusic(void);
++// The stored switch: what the next launch will do.
++BOOL SGRAppleMusicWanted(void);
++// The look's settings are in place.
++BOOL SGRAppleMusicApplied(void);
+diff --git a/tweak/Sources/Redesigned/Kit/SGRAppleMusic.m b/tweak/Sources/Redesigned/Kit/SGRAppleMusic.m
+new file mode 100644
+index 0000000..7d48039
+--- /dev/null
++++ b/tweak/Sources/Redesigned/Kit/SGRAppleMusic.m
+@@ -0,0 +1,17 @@
++#import "SGRAppleMusic.h"
 +
-+static UIView *gridField(UICollectionView *list) {
-+    static char fieldKey;
-+    static Class header;
-+    if (!header) header = NSClassFromString(@"_TtC18Search_FeatureImpl20HeaderViewController");
-+    for (UIResponder *r = list.nextResponder; r; r = r.nextResponder) {
-+        if (![r isKindOfClass:UIViewController.class]) continue;
-+        for (UIViewController *child in ((UIViewController *)r).childViewControllers) {
-+            if (![child isKindOfClass:header]) continue;
-+            UIView *field = SGFindIdentifier(child.viewIfLoaded, @"SearchBarSearch.TextField", &fieldKey);
-+            if (field) return field;
++BOOL SGRAppleMusicWanted(void) {
++    if (SGRedesignAvailable()) return SGFlag(SGRKeyAppleMusic, YES);
++    return SGFlag(SGRKeyAppleMusic, NO) && SGFlag(SGRKeyAppleMusicUntested, NO);
++}
++
++BOOL SGRAppleMusicApplied(void) {
++    return [NSUserDefaults.standardUserDefaults dictionaryForKey:SGRKeyAppleMusicBefore] != nil;
++}
++
++BOOL SGRAppleMusic(void) {
++    static BOOL on;
++    static dispatch_once_t once;
++    dispatch_once(&once, ^{ on = SGRedesignedUI() && SGRAppleMusicApplied(); });
++    return on;
++}
+diff --git a/tweak/Sources/Redesigned/Kit/SGRPlainCheck.x b/tweak/Sources/Redesigned/Kit/SGRPlainCheck.x
+index 48e11cc..66d399e 100644
+--- a/tweak/Sources/Redesigned/Kit/SGRPlainCheck.x
++++ b/tweak/Sources/Redesigned/Kit/SGRPlainCheck.x
+@@ -17,6 +17,7 @@
+ #import <objc/runtime.h>
+ #import "Core/SGCore.h"
+ #import "SGRKit.h"
++#import "SGRAppleMusic.h"
+ #import "SGRAddChoice.h"
+ #import "Redesigned/Theme/SGRTheme.h"
+ #import "Shared/AppBackground/SGBackgroundContrast.h"
+@@ -156,7 +157,7 @@ void SGRBounceCheck(UIImageView *check) {
+         return;
+     }
+     check.transform = CGAffineTransformMakeScale(0.7, 0.7);
+-    [UIView animateWithDuration:0.45 delay:0 usingSpringWithDamping:0.45 initialSpringVelocity:0
++    [UIView animateWithDuration:0.45 delay:0 usingSpringWithDamping:SGRAppleMusic() ? 1 : 0.45 initialSpringVelocity:0
+                         options:UIViewAnimationOptionAllowUserInteraction animations:^{ check.transform = CGAffineTransformIdentity; } completion:nil];
+ }
+ 
+diff --git a/tweak/Sources/Redesigned/Kit/SGRTokens.m b/tweak/Sources/Redesigned/Kit/SGRTokens.m
+index d0dc75f..efb8d1b 100644
+--- a/tweak/Sources/Redesigned/Kit/SGRTokens.m
++++ b/tweak/Sources/Redesigned/Kit/SGRTokens.m
+@@ -1,6 +1,7 @@
+ #import "Core/SGCore.h"
+ #import "SGRTokens.h"
+ #import "SGRAccent.h"
++#import "SGRAppleMusic.h"
+ #import "SGRMotionBudget.h"
+ #import "Core/SGPowerMode.h"
+ #import "Redesigned/Theme/SGRTheme.h"
+@@ -145,7 +146,8 @@ BOOL SGRIncreaseContrast(void) {
+ SGRMotionTiming SGRMotionToken(SGRMotion motion, SGRMotionMode mode) {
+     switch (motion) {
+         case SGRMotionLayout: return SGRTimingFor(mode, kLayoutDuration, 1);
+-        case SGRMotionPress: return SGRTimingFor(mode, kPressDuration, kPressDamping);
++        // The Apple Music look's press settles without swinging past its size.
++        case SGRMotionPress: return SGRTimingFor(mode, kPressDuration, SGRAppleMusic() ? 1 : kPressDamping);
+         case SGRMotionBar: return SGRTimingFor(mode, kBarDuration, 1);
+         case SGRMotionFade: return SGRTimingFor(mode, SGRCrossfade, 0);
+         case SGRMotionRespond: return SGRTimingFor(mode, kRespondDuration, 0);
+diff --git a/tweak/Sources/Redesigned/Library/LibraryHeader.x b/tweak/Sources/Redesigned/Library/LibraryHeader.x
+index a9dd35a..99c1029 100644
+--- a/tweak/Sources/Redesigned/Library/LibraryHeader.x
++++ b/tweak/Sources/Redesigned/Library/LibraryHeader.x
+@@ -66,6 +66,7 @@
+ 
+ #import "Core/SGCore.h"
+ #import "Redesigned/Kit/SGRKit.h"
++#import "Redesigned/Kit/SGRAppleMusic.h"
+ #import "Redesigned/Kit/SGRFocus.h"
+ #import "Redesigned/Kit/SGRHeaderLayout.h"
+ #import "Redesigned/Theme/AppLook.h"
+@@ -229,6 +230,8 @@ static NSString *textIn(UIView *label) {
+ static void layoutTitle(UIView *header, CGRect safe, UIView *spotifyTitle, CGFloat leading, CGFloat trailing, CGFloat middle) {
+     UILabel *title = SGRLargeTitleIn(header, &kTitleKey);
+     NSString *text = textIn(spotifyTitle);
++    // The Music app's name for the page. In every other language the title stays Spotify's own.
++    if (SGRAppleMusic() && [text isEqualToString:@"Your Library"]) text = @"Library";
+     if (text.length && ![title.text isEqualToString:text]) {
+         title.text = text;
+         title.accessibilityLabel = text;
+diff --git a/tweak/Sources/Redesigned/Navbar/Navbar.h b/tweak/Sources/Redesigned/Navbar/Navbar.h
+index 9adb1a5..e3eea1d 100644
+--- a/tweak/Sources/Redesigned/Navbar/Navbar.h
++++ b/tweak/Sources/Redesigned/Navbar/Navbar.h
+@@ -39,6 +39,8 @@ NSArray<NSDictionary *> *SGRNavbarSplit(void);
+ void SGRSetNavbarSplit(NSArray<NSDictionary *> *split);
+ typedef NSArray<NSMutableArray<NSDictionary *> *> SGRNavbarGroups;
+ SGRNavbarGroups *SGRReadNavbarGroups(NSUserDefaults *store, NSArray *stock);
++// The keys a bar arranged in the tab editor is stored under.
++NSArray<NSString *> *SGRNavbarStoredKeys(void);
+ NSArray<NSArray<NSDictionary *> *> *SGRVisibleNavbarGroups(SGRNavbarGroups *groups, NSArray *stock, BOOL custom, BOOL *fallback);
+ void SGRSaveNavbarGroups(SGRNavbarGroups *groups);
+ NSString *SGRNavbarEntryTitle(NSDictionary *entry);
+diff --git a/tweak/Sources/Redesigned/Navbar/NavbarLayout.m b/tweak/Sources/Redesigned/Navbar/NavbarLayout.m
+index 0de174f..3495518 100644
+--- a/tweak/Sources/Redesigned/Navbar/NavbarLayout.m
++++ b/tweak/Sources/Redesigned/Navbar/NavbarLayout.m
+@@ -1,5 +1,7 @@
+ // The saved composition of the redesign's bar, as NSUserDefaults property lists, apart from the native look's.
+ #import "Navbar.h"
++#import "NavbarRadio.h"
++#import "Redesigned/Kit/SGRAppleMusic.h"
+ #import "Shared/Navigation/Links.h"
+ 
+ NSString *const SGRNavbarID = @"id";
+@@ -38,7 +40,43 @@ static NSDictionary *stockEntry(id ident) {
+     return [ident isKindOfClass:NSString.class] ? @{SGRNavbarID:ident, SGRNavbarTitle:ident} : @{SGRNavbarID:ident};
+ }
+ 
++NSArray<NSString *> *SGRNavbarStoredKeys(void) {
++    return @[kNavbarLayout, kNavbarSplit, kNavbarSplitWas];
++}
++
++// The Apple Music look's bar until the tab editor stores one: Home, New and Library, Search apart at the end, and the
++// rest of Spotify's tabs hidden. Radio joins after New (NavbarRadio.h). nil until the pages of all three are known.
++static SGRNavbarGroups *appleMusicGroups(NSUserDefaults *store, NSArray *stock) {
++    if (!SGRAppleMusic()) return nil;
++    for (NSString *key in SGRNavbarStoredKeys()) if ([store objectForKey:key]) return nil;
++    NSDictionary *home = nil, *library = nil, *search = nil;
++    NSMutableArray *rest = [NSMutableArray array];
++    for (id ident in stock) {
++        NSMutableDictionary *entry = [stockEntry(ident) mutableCopy];
++        NSString *page = [ident isKindOfClass:NSString.class] ? SGStockNavbarPage(ident) : nil;
++        if (!home && SGRNavbarSamePage(page, @"spotify:home")) home = entry;
++        else if (!search && SGRNavbarSamePage(page, @"spotify:search")) search = entry;
++        else if (!library && SGRNavbarSamePage(page, @"spotify:collection")) {
++            if ([ident isEqual:@"Your Library"]) entry[SGRNavbarTitle] = @"Library";
++            entry[SGRNavbarIcon] = @"music.note.square.stack";
++            entry[SGRNavbarIconSet] = SGTabIconSetSymbols;
++            library = entry;
++        } else {
++            entry[SGRNavbarHidden] = @YES;
++            [rest addObject:entry];
 +        }
 +    }
-+    // Some host builds put the field outside the header controller.
-+    static char fallbackKey;
-+    return SGFindIdentifier(list.window, @"SearchBarSearch.TextField", &fallbackKey);
++    if (!home || !library || !search) return nil;
++    NSDictionary *latest = @{SGRNavbarID: SGRNewTabURI, SGRNavbarTitle: @"New", SGRNavbarURI: SGRNewTabURI,
++                             SGRNavbarIcon: @"square.grid.2x2", SGRNavbarIconSet: SGTabIconSetSymbols};
++    NSMutableArray *main = [@[home, latest, library] mutableCopy];
++    [main addObjectsFromArray:rest];
++    return @[main, [@[search] mutableCopy]];
 +}
 +
-+%group ArtistGridResults
-+%hook SGGridResultList
-+- (void)layoutSubviews {
-+    %orig;
-+    UICollectionView *list = (UICollectionView *)self;
-+    NSString *parent = list.superview.accessibilityIdentifier;
-+    BOOL results = [list.accessibilityIdentifier isEqual:@"search.results"] ||
-+        [parent isEqual:@"AutocompleteSERPViewController"] || [parent isEqual:@"FilterSERPViewController"];
-+    if (results && list.window && ![gridLists containsObject:list]) [gridLists addObject:list];
-+    UIView *field = results && list.window && SGEnabled(@"spotifyglass.artistgrid.inline") ? gridField(list) : nil;
-+    [SGGridResults syncList:list field:field];
-+}
-+- (void)didMoveToWindow {
-+    %orig;
-+    UICollectionView *list = (UICollectionView *)self;
-+    if (list.window) [list setNeedsLayout];
-+    else [SGGridResults syncList:list field:nil];
-+}
-+%end
-+%end
-+
-+%ctor {
-+    if (SGHidden(SGKeyStock)) return;
-+    Class list = NSClassFromString(@"_TtC18Search_FeatureImpl29TouchCancellingCollectionView");
-+    if (!list) return;
-+    gridLists = [NSHashTable weakObjectsHashTable];
-+    [NSNotificationCenter.defaultCenter addObserverForName:@"SGArtistGridInlineChanged" object:nil
-+        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-+            SGPrefsChanged();
-+            BOOL enabled = SGEnabled(@"spotifyglass.artistgrid.inline");
-+            for (UICollectionView *view in gridLists.allObjects) {
-+                if (!enabled) [SGGridResults syncList:view field:nil];
-+                [view setNeedsLayout];
-+            }
-+        }];
-+    %init(ArtistGridResults, SGGridResultList = list);
-+}
+ SGRNavbarGroups *SGRReadNavbarGroups(NSUserDefaults *store, NSArray *stock) {
++    SGRNavbarGroups *music = appleMusicGroups(store, stock);
++    if (music) return music;
+     NSMutableArray *main = [NSMutableArray array], *apart = [NSMutableArray array];
+     NSMutableSet *seen = [NSMutableSet set];
+     NSMutableOrderedSet *legacy = [NSMutableOrderedSet orderedSet];
+diff --git a/tweak/Sources/Redesigned/Navbar/NavbarRadio.h b/tweak/Sources/Redesigned/Navbar/NavbarRadio.h
+index 7866ee0..8984f53 100644
+--- a/tweak/Sources/Redesigned/Navbar/NavbarRadio.h
++++ b/tweak/Sources/Redesigned/Navbar/NavbarRadio.h
+@@ -1,14 +1,22 @@
+ #import "Navbar.h"
+ #import "Core/SGLocalize.h"
++#import "Redesigned/Kit/SGRAppleMusic.h"
+ #import "Redesigned/Radio/RadioPlacement.h"
+ #import "Shared/Navigation/TabIcons.h"
+ 
+ #define SGRRadioTabID @"retrine.radio"
++// The Apple Music look's New tab (NavbarLayout.m), which Radio follows; at the end of a bar without it.
++#define SGRNewTabURI @"spotify:new-releases"
+ 
+ static inline NSArray *SGRNavbarWithRadio(NSArray *visible, NSDictionary **radio) {
+     if (SGRRadioLocation() != SGRRadioTab) return visible;
+     NSDictionary *entry = @{SGRNavbarID: SGRRadioTabID, SGRNavbarTitle: SGL(@"radio.title", @"Radio"),
+                             SGRNavbarIcon: @"dot.radiowaves.left.and.right", SGRNavbarIconSet: SGTabIconSetSymbols};
+     if (radio) *radio = entry;
+-    return @[[visible[0] arrayByAddingObject:entry], visible[1]];
++    NSMutableArray *main = [visible[0] mutableCopy];
++    NSUInteger latest = SGRAppleMusic() ? [main indexOfObjectPassingTest:^BOOL(NSDictionary *tab, NSUInteger i, BOOL *stop) {
++        return [tab[SGRNavbarID] isEqual:SGRNewTabURI];
++    }] : NSNotFound;
++    [main insertObject:entry atIndex:latest == NSNotFound ? main.count : latest + 1];
++    return @[main, visible[1]];
+ }
+diff --git a/tweak/Sources/Redesigned/Player/PlayerTrackMotion.m b/tweak/Sources/Redesigned/Player/PlayerTrackMotion.m
+index 0e78ad5..8a88dee 100644
+--- a/tweak/Sources/Redesigned/Player/PlayerTrackMotion.m
++++ b/tweak/Sources/Redesigned/Player/PlayerTrackMotion.m
+@@ -1,5 +1,6 @@
+ #import "PlayerTrackMotion.h"
+ #import "Core/SGViewTree.h"
++#import "Redesigned/Kit/SGRAppleMusic.h"
+ #import "Shared/SGMediaClock.h"
+ #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+ 
+@@ -35,7 +36,7 @@ SGRTrackDepth SGRTrackRestore(SGRTrackDepth depth, CGFloat phase) {
+ }
+ 
+ SGRMotionTiming SGRTrackSettle(void) {
+-    return SGRTimingFor(SGRCurrentMotion(), .45, .85);
++    return SGRTimingFor(SGRCurrentMotion(), .45, SGRAppleMusic() ? 1 : .85);
+ }
+ 
+ // Sample the damped step on the pager's clock. Velocity is in remaining distances per second.
+diff --git a/tweak/Sources/Redesigned/Search/SearchCards.x b/tweak/Sources/Redesigned/Search/SearchCards.x
+index bc05119..b3ed0fc 100644
+--- a/tweak/Sources/Redesigned/Search/SearchCards.x
++++ b/tweak/Sources/Redesigned/Search/SearchCards.x
+@@ -10,10 +10,13 @@
+ #import "Core/SGCore.h"
+ #import "Redesigned/Kit/SGRModeFinish.h"
+ #import "Redesigned/Kit/SGRKit.h"
++#import "Redesigned/Kit/SGRAppleMusic.h"
+ #import "Search.h"
+ 
+ // The tint the glass takes of the card's color, and how dark the far corner of the color under it gets.
+ static const CGFloat kTintAlpha = 0.35;
++// The Apple Music look: the category's color at nearly full strength, as that app's tiles have it.
++static const CGFloat kMusicTintAlpha = 0.8;
+ static const CGFloat kFarBrightness = 0.55;
+ // The compact hub is about 64pt tall; full tiles start around 100pt.
+ static const CGFloat kCompactHeight = 80;
+@@ -285,7 +288,7 @@ static void paint(SGRSearchCardParts *parts, UIColor *color) {
+     if (@available(iOS 26.0, *)) {
+         if (parts.glass) {
+             UIGlassEffect *effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleClear];
+-            effect.tintColor = [color colorWithAlphaComponent:kTintAlpha];
++            effect.tintColor = [color colorWithAlphaComponent:SGRAppleMusic() ? kMusicTintAlpha : kTintAlpha];
+             parts.glass.effect = effect;
+         }
+     }
+diff --git a/tweak/Sources/Settings/SGPageStyle.m b/tweak/Sources/Settings/SGPageStyle.m
+index e19410b..2b07322 100644
+--- a/tweak/Sources/Settings/SGPageStyle.m
++++ b/tweak/Sources/Settings/SGPageStyle.m
+@@ -826,7 +826,7 @@ UITableViewCell *SGDequeueCell(UITableView *table, NSString *identifier) {
+ void SGAdoptFonts(UIView *list, UIView *row) {
+     if (sg_spotifyFont) return;
+     SGForEachView(list, ^(UIView *v) {
+-        if (sg_spotifyFont || ![v isKindOfClass:UILabel.class] || SGIsInside(v, row)) return;
++        if (sg_spotifyFont || ![v isKindOfClass:UILabel.class] || SGIsInside(v, row) || [v.superview isKindOfClass:row.class]) return;
+         UILabel *label = (UILabel *)v;
+         if (label.text.length >= 2 && label.font.pointSize == 13) sg_spotifyFont = label.font;
+     });
 diff --git a/tweak/Sources/Shared/Player/AudioQuality.x b/tweak/Sources/Shared/Player/AudioQuality.x
-index 46bf716..489bd5e 100644
+index 46bf716..1d18e71 100644
 --- a/tweak/Sources/Shared/Player/AudioQuality.x
 +++ b/tweak/Sources/Shared/Player/AudioQuality.x
 @@ -6,6 +6,19 @@
  #import "PlayerEvents.h"
  #import "PlayerState.h"
  
-+static NSString *SGGridRate(SGAudioTier tier) {
++static NSString *SGQualityRate(SGAudioTier tier) {
 +    switch (tier) {
 +        case SGAudioTierNone: return nil;
 +        case SGAudioTierLow: return @"≈24 kbps";
@@ -621,7 +816,7 @@ index 46bf716..489bd5e 100644
      NSMutableArray<UIView *> *rows = [NSMutableArray arrayWithObject:title];
      for (UIView *row in @[
 -        [self rowNamed:SGL(@"player.audio_quality.quality", @"Quality") value:SGAudioTierName(_shown.tier)] ?: NSNull.null,
-+        [self rowNamed:SGL(@"player.audio_quality.quality", @"Quality") value:SGGridRate(_shown.tier)] ?: NSNull.null,
++        [self rowNamed:SGL(@"player.audio_quality.quality", @"Quality") value:SGQualityRate(_shown.tier)] ?: NSNull.null,
          [self rowNamed:SGL(@"player.audio_quality.playing_rate", @"Sample rate") value:SGAudioSampleRateText(_shown.playingHz)] ?: NSNull.null,
          [self rowNamed:SGL(@"player.audio_quality.hardware_rate", @"Output") value:SGAudioSampleRateText(_shown.hardwareHz)] ?: NSNull.null,
          [self rowNamed:SGL(@"player.audio_quality.resampled", @"Resampled") value:rates ? yesNo(_shown.resampled) : nil] ?: NSNull.null,
@@ -632,7 +827,7 @@ index 46bf716..489bd5e 100644
 -    if (_redesigned && _overrideText.length) return _overrideText;
 -    return _redesigned ? SGAudioTierBadgeName(_tier) : SGAudioTierName(_tier);
 +    if (_overrideText.length) return _overrideText;
-+    return SGGridRate(_tier);
++    return SGQualityRate(_tier);
  }
  
  - (CGFloat)widthForText:(NSString *)text {
@@ -643,7 +838,7 @@ index 46bf716..489bd5e 100644
 -        NSString *overrideText = nil;
 +        // Use the current file's tier, never the requested quality or output device rate.
 +        // Lossy tiers provide a nominal bitrate only. Do not invent missing sample rates.
-+        NSString *compact = sg_status ? nil : SGGridRate(tier);
++        NSString *compact = sg_status ? nil : SGQualityRate(tier);
 +        NSString *overrideText = compact;
 +        if (compact && sg_shown.playingHz > 0) {
 +            NSString *full = [NSString stringWithFormat:@"%@ · %@", compact, SGAudioSampleRateText(sg_shown.playingHz)];
