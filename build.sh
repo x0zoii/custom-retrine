@@ -7,31 +7,26 @@ case "$IPA_URL" in https://*) ;; *) echo "A private HTTPS download link is requi
 # Keep the link out of child process environments during checkout and compilation.
 link="$IPA_URL"
 unset IPA_URL PREBUILT GOROOT
-# GitHub's /latest excludes prereleases. Sort published beta releases by publication time.
-tag=$(python3 - <<'PY'
-import json, re, subprocess
-candidates = []
-page = 1
-while True:
-    url = f"https://api.github.com/repos/oneulddu/Retrine/releases?per_page=100&page={page}"
-    try:
-        rows = json.loads(subprocess.check_output(["curl", "-q", "-fsSL", "--proto", "=https",
-            "--retry", "3", "--max-time", "45", "-H", "Accept: application/vnd.github+json", url]))
-    except (subprocess.CalledProcessError, ValueError):
-        raise SystemExit("Cannot read Retrine releases. Check GitHub availability or rate limits and retry.")
-    if not isinstance(rows, list):
-        raise SystemExit("Unexpected response from GitHub releases")
-    for row in rows:
-        name = row.get("tag_name", "")
-        if (not row.get("draft") and row.get("prerelease") and row.get("published_at")
-                and re.fullmatch(r"v?\d+\.\d+\.\d+-beta\.\d+", name)):
-            candidates.append((row["published_at"], row["id"], name))
-    if len(rows) < 100:
-        break
-    page += 1
-if not candidates:
-    raise SystemExit("No published Retrine beta found. Refusing to substitute another release.")
-print(max(candidates)[2])
+# Beta tags, newest first. Plain git has no request limit; GitHub's API refuses shared build machines with a 403.
+repo=https://github.com/oneulddu/Retrine.git
+tested=v1.0.5-beta.9
+refs=""
+for try in 1 2 3; do
+  refs=$(git ls-remote --tags --refs "$repo") && [ -n "$refs" ] && break
+  echo "Cannot reach GitHub (attempt $try of 3)"
+  sleep $((try * 5))
+done
+[ -n "$refs" ] || { echo "Cannot read Retrine's versions from GitHub. Run the build again later." >&2; exit 1; }
+tag=$(REFS="$refs" python3 - <<'PY'
+import os, re
+found = []
+for name in re.findall(r"refs/tags/(\S+)", os.environ["REFS"]):
+    beta = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)-beta\.(\d+)", name)
+    if beta:
+        found.append((tuple(map(int, beta.groups())), name))
+if not found:
+    raise SystemExit("No Retrine beta found. Refusing to substitute another release.")
+print(max(found)[1])
 PY
 )
 echo "Selected Retrine $tag"
@@ -43,8 +38,17 @@ fetch_rev() {
 }
 git init -q src
 cd src
-git fetch -q --depth 1 https://github.com/oneulddu/Retrine.git "refs/tags/$tag"
-git checkout -q --detach FETCH_HEAD
+take() {
+  git fetch -q --depth 1 "$repo" "refs/tags/$1"
+  git checkout -q --detach FETCH_HEAD
+}
+take "$tag"
+# A newer beta than the patch was made for may have changed the same lines: build the one it was made for instead.
+if [ "$tag" != "$tested" ] && ! git apply --check ../Music.patch 2>/dev/null; then
+  echo "Music.patch does not fit $tag yet. Building $tested, which it was made for."
+  tag="$tested"
+  take "$tag"
+fi
 echo "Retrine commit $(git rev-parse HEAD)"
 if [ "$(tr -d '[:space:]' < version.txt)" != "${tag#v}" ]; then
   echo "Release version disagrees with $tag. Stopping." >&2
