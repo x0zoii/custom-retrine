@@ -1,31 +1,41 @@
-
-#import "Settings/SGPageStyle.h"
-#import "Onboarding.h"
-#import "App/About/About.h"
-#import "Shared/AdBlock/AdBlock.h"
-
-// Initialize before launch hooks read the preference. Never overwrite a saved choice.
-@interface SGRFirstInstallPremiumDefault : NSObject
-@end
-@implementation SGRFirstInstallPremiumDefault
-+ (void)load {
-    @autoreleasepool {
-        NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
-        if ([store boolForKey:SGKeyStock] || [store objectForKey:SGKeyOnboardingSeen] ||
-            [store objectForKey:SGKeyWhatsNewSeen]) return;
-        for (NSString *key in @[SGKeyHideAds, SGKeyHideUpsells, SGKeyFakePremium]) {
-            if (![store objectForKey:key]) SGSetEnabled(key, YES);
-        }
-    }
-}
-@end
-
-// This build's section of CHANGELOG.md, written by scripts/whats-new.sh when tweak/Makefile runs.
-#if __has_include("SGWhatsNewNotes.h")
-void SGShowLaunchOnboarding(void) {
-    if (!SGFlag(SGKeyOnboardingSeen, NO)) {
-        markVersionSeen();
-        SGShowFirstOnboarding();
-        SGSetEnabled(SGKeyOnboardingSeen, YES);
-    } else if (SGWhatsNewPending()) SGShowWhatsNew();
-}
+diff --git a/tweak/Sources/App/Onboarding/WhatsNew.m b/tweak/Sources/App/Onboarding/WhatsNew.m
+index 6f12a97..1ecb45c 100644
+--- a/tweak/Sources/App/Onboarding/WhatsNew.m
++++ b/tweak/Sources/App/Onboarding/WhatsNew.m
+@@ -2,6 +2,23 @@
+ #import "Settings/SGPageStyle.h"
+ #import "Onboarding.h"
+ #import "App/About/About.h"
++#import "Shared/AdBlock/AdBlock.h"
++
++// Initialize before launch hooks read the preference. Never overwrite a saved choice.
++@interface SGRFirstInstallPremiumDefault : NSObject
++@end
++@implementation SGRFirstInstallPremiumDefault
+++ (void)load {
++    @autoreleasepool {
++        NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
++        if ([store boolForKey:SGKeyStock] || [store objectForKey:SGKeyOnboardingSeen] ||
++            [store objectForKey:SGKeyWhatsNewSeen]) return;
++        for (NSString *key in @[SGKeyHideAds, SGKeyHideUpsells, SGKeyFakePremium]) {
++            if (![store objectForKey:key]) SGSetEnabled(key, YES);
++        }
++    }
++}
++@end
+ 
+ // This build's section of CHANGELOG.md, written by scripts/whats-new.sh when tweak/Makefile runs.
+ #if __has_include("SGWhatsNewNotes.h")
+@@ -223,7 +240,7 @@ static void markVersionSeen(void) {
+ void SGShowLaunchOnboarding(void) {
+     if (!SGFlag(SGKeyOnboardingSeen, NO)) {
+         markVersionSeen();
+-        SGShowFirstOnboarding();
++        SGSetEnabled(SGKeyOnboardingSeen, YES);
+     } else if (SGWhatsNewPending()) SGShowWhatsNew();
+ }
+ 
+diff --git a/tweak/Sources/Shared/ArtistGrid/GridData.swift b/tweak/Sources/Shared/ArtistGrid/GridData.swift
+new file mode 100644
+index 0000000..1160274
+--- /dev/null
