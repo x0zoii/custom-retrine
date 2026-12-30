@@ -56,6 +56,7 @@ if ! git apply --check ../Music.patch; then
 fi
 git apply ../Music.patch
 git diff --check
+grep -q 'AG2 · Numeric audio quality' tweak/Sources/Shared/ArtistGrid/GridResults.swift || { echo "Upload the AG2 Music.patch"; exit 1; }
 git apply --reverse --check ../Music.patch
 bash scripts/check-layers.sh
 python3 scripts/check-repo-rules.py
@@ -114,10 +115,17 @@ files=list(Path("out").glob("*.ipa"))
 if len(files)!=1: raise SystemExit("Expected one release IPA")
 with zipfile.ZipFile(files[0]) as z:
     names=z.namelist()
+    libs=[n for n in names if n.endswith("/Frameworks/spotifyglass.dylib") and n.count("/")==3]
+    if len(libs)!=1: raise SystemExit("AG2 requires exactly one main Retrine library")
+    binary=z.read(libs[0])
+    for marker in ("SGGridResults","trackerapi.artistgrid.cx","≈160 kbps","≈320 kbps","SGRFirstInstallPremiumDefault"):
+        if not any(marker.encode(enc) in binary for enc in ("utf-8","utf-16le","utf-16be")):
+            raise SystemExit("AG2 missing compiled feature: "+marker+". Replace both Music.patch and build.sh.")
+    print("AG2 verified in the packaged app: ArtistGrid, numeric badge and first-install defaults")
     for part in ("/spotifyglass.dylib","/libsgwg.dylib","/Retrine.bundle/CloverShaders/","/SpotifyGlassLiveActivity.appex/","/OpenInRetrine.appex/","/OpenInRetrineSafari.appex/","/SGIcon_"):
         if not any(part in n for n in names): raise SystemExit("Missing release component: "+part)
     if z.testzip(): raise SystemExit("Output CRC failure")
 dest=Path("../deliver")
 dest.mkdir(exist_ok=True)
-shutil.copyfile(files[0],dest/files[0].name)
+shutil.copyfile(files[0],dest/("AG2-"+files[0].name))
 PY
