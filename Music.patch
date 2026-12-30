@@ -390,10 +390,10 @@ index 0000000..2fc448c
 +}
 diff --git a/tweak/Sources/App/Appearance/MusicSettings.m b/tweak/Sources/App/Appearance/MusicSettings.m
 new file mode 100644
-index 0000000..8255aff
+index 0000000..d2e49a0
 --- /dev/null
 +++ b/tweak/Sources/App/Appearance/MusicSettings.m
-@@ -0,0 +1,139 @@
+@@ -0,0 +1,143 @@
 +// The mod's one settings page: the Apple Music look's switch, then what the look leaves to choose, by what it changes.
 +// The screens the look draws have no pages here, since their settings are the look's own (AppleMusic.m).
 +#import "Core/SGCore.h"
@@ -505,7 +505,9 @@ index 0000000..8255aff
 +    [rows addObjectsFromArray:@[
 +        stats,
 +        pageRow(SGL(@"settings.dj.retrine.keys", @"API keys"), @"key.fill", UIColor.systemGrayColor, @"apiKeys", ^UIViewController *{ return SGAPIKeysPage(); }),
-+        pageRow(SGL(@"settings.main.about", @"About"), @"info.circle", UIColor.systemGrayColor, @"mod", ^UIViewController *{ return SGAboutPage(); }),
++        // The Pixie companion adds its row beside the one of this name, and the build looks for the name in the binary.
++        SGSearchIdentified(SGWithTile(SGPageRow(SGL(@"settings.main.about", @"About"), ^UIViewController *{ return SGAboutPage(); }),
++                                      @"info.circle", UIColor.systemGrayColor), @"page.mod"),
 +    ]];
 +    return SGSection(SGL(@"settings.main.advanced.header", @"More"), rows);
 +}
@@ -529,7 +531,9 @@ index 0000000..8255aff
 +    [sections addObject:SGNotedSection(nil, SGAppleMusicLookRows(),
 +        @"Takes effect when Spotify restarts. Turning it off puts your earlier appearance settings back.")];
 +    [sections addObjectsFromArray:@[lookSection(), soundSection(), outsideSection(), moreSection()]];
-+    SGAppleMusicSettingsPage *page = [[SGAppleMusicSettingsPage alloc] initWithTitle:SGAppleMusicTitle intro:nil sections:sections footer:nil];
++    // Pixie knows the mod's own page by the title it is made with (PixieManagerSettings.m, SAPModPageInit).
++    SGAppleMusicSettingsPage *page = [[SGAppleMusicSettingsPage alloc] initWithTitle:@"Retrine" intro:nil sections:sections footer:nil];
++    page.title = SGAppleMusicTitle;
 +    page.tiles = YES;
 +    return page;
 +}
