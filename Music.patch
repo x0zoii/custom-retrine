@@ -1,3 +1,41 @@
+diff --git a/scripts/strings-allow.txt b/scripts/strings-allow.txt
+index dd2047e..d02e466 100644
+--- a/scripts/strings-allow.txt
++++ b/scripts/strings-allow.txt
+@@ -1,6 +1,7 @@
+ # Text scripts/check-strings.py lets through untranslated: names that read the same in every language.
+ # One per line, either the text alone (allowed anywhere) or a source file under tweak/Sources, a tab, then the text.
+ GitHub
++ArtistGrid
+ Spotify
+ Retrine
+ Discord
+diff --git a/tweak/Sources/App/ModSettings.x b/tweak/Sources/App/ModSettings.x
+index c8edb2b..297d62f 100644
+--- a/tweak/Sources/App/ModSettings.x
++++ b/tweak/Sources/App/ModSettings.x
+@@ -74,6 +74,10 @@
+ #import "Redesigned/Playlist/Playlist.h"
+ #import "Pages.h"
+ 
++@interface SGGridResults : NSObject
+++ (UIViewController *)browser;
++@end
++
+ static const CGFloat kRowHeight = 56;
+ static char kRowKey, kInsetKey;
+ 
+@@ -442,7 +446,9 @@ static UIViewController *modSettingsPage(void) {
+     SGModRow *party = foundBy(pageRow(SGL(@"party.title", @"Listening Party"), @"person.2.wave.2.fill", UIColor.systemTealColor,
+         ^UIViewController *{ return SGListeningPartyPage(); }), namedFor(@"listeningParty"),
+         SGL(@"party.keywords", @"listen together sync host guest room code"));
+-    [outside addObjectsFromArray:@[pip, airpods, remote, recognition, party]];
++    SGModRow *grid = pageRow(@"ArtistGrid", @"music.note.list", UIColor.systemBlueColor,
++        ^UIViewController *{ return [SGGridResults browser]; });
++    [outside addObjectsFromArray:@[grid, pip, airpods, remote, recognition, party]];
+     for (SGModRow *row in outside) row.tint = SGColorRGB(0xDB5F00);
+     [sections addObject:SGSection(SGL(@"settings.main.outside.header", @"Outside Spotify & devices"), outside)];
+     NSMutableArray *privacy = [NSMutableArray arrayWithObject:
 diff --git a/tweak/Sources/App/Onboarding/WhatsNew.m b/tweak/Sources/App/Onboarding/WhatsNew.m
 index 6f12a97..1ecb45c 100644
 --- a/tweak/Sources/App/Onboarding/WhatsNew.m
@@ -35,7 +73,604 @@ index 6f12a97..1ecb45c 100644
      } else if (SGWhatsNewPending()) SGShowWhatsNew();
  }
  
+diff --git a/tweak/Sources/App/Pages.m b/tweak/Sources/App/Pages.m
+index 5ec0057..95ba8fc 100644
+--- a/tweak/Sources/App/Pages.m
++++ b/tweak/Sources/App/Pages.m
+@@ -511,7 +511,7 @@ UIViewController *SGPlayerSettingsPage(void) {
+                    SGKeyHideFullScreenCover)),
+     ])];
+     // The audio quality badge under the progress bar, under either look and at once (Shared/Player/AudioQuality.h).
+-    SGModRow *quality = SGOptionRow(SGL(@"settings.player.audio_quality.title", @"Audio quality"),
++    SGModRow *quality = SGSwitchRow(SGL(@"settings.player.audio_quality.title", @"Audio quality"),
+                                     SGL(@"settings.player.audio_quality.subtitle", @"The quality Spotify plays the song in, under the progress bar"),
+                                     SGKeyPlayerAudioQuality);
+     quality.changed = ^(BOOL on) { SGAudioQualitySettingChanged(); };
 diff --git a/tweak/Sources/Shared/ArtistGrid/GridData.swift b/tweak/Sources/Shared/ArtistGrid/GridData.swift
 new file mode 100644
 index 0000000..1160274
 --- /dev/null
++++ b/tweak/Sources/Shared/ArtistGrid/GridData.swift
+@@ -0,0 +1,70 @@
++import Foundation
++
++enum GridData {
++    struct Artist {
++        let name: String
++        let id: String
++    }
++    struct Song {
++        let title: String
++        let era: String
++        let links: [String]
++        let index: String
++    }
++    static func fold(_ s: String) -> String {
++        s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US_POSIX"))
++            .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
++    }
++    static func directory(_ data: Data) -> [Artist] {
++        guard data.count <= 2_000_000, let csv = String(data: data, encoding: .utf8) else { return [] }
++        var rows = [[String]](), row = [String](), value = "", quoted = false
++        let text = csv.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\u{feff}", with: "") + "\n"
++        var i = text.startIndex
++        while i < text.endIndex {
++            let c = text[i]
++            i = text.index(after: i)
++            if c == "\"" {
++                if quoted && i < text.endIndex && text[i] == "\"" { value.append(c); i = text.index(after: i) }
++                else { quoted.toggle() }
++            } else if !quoted && (c == "," || c.isNewline) {
++                row.append(value.trimmingCharacters(in: .whitespacesAndNewlines))
++                value = ""
++                if c.isNewline { rows.append(row); row = [] }
++            } else { value.append(c) }
++        }
++        guard let header = rows.first, let n = header.firstIndex(of: "name"), let u = header.firstIndex(of: "url") else { return [] }
++        let active = header.firstIndex(of: "links_work")
++        var seen = Set<String>()
++        return rows.dropFirst().compactMap { fields -> Artist? in
++            guard fields.count == header.count, !fields[n].isEmpty else { return nil }
++            if let active = active, fields[active] != "1" { return nil }
++            let id = fields[u]
++            guard id.range(of: "^[a-zA-Z0-9_-]{20,160}$", options: .regularExpression) != nil,
++                  seen.insert(id).inserted else { return nil }
++            return Artist(name: fields[n], id: id)
++        }
++    }
++    static func songs(_ data: Data, artist: Artist) -> [Song] {
++        typealias Object = [String:Any]
++        guard data.count <= 32_000_000, let root = (try? JSONSerialization.jsonObject(with: data)) as? Object else { return [] }
++        var result = [Song]()
++        func add(_ rows: [Object], _ era: String) {
++            for track in rows {
++                let name = track["name"] as? Object
++                guard let title = (name?["title"] as? String) ?? (name?["raw"] as? String), !title.isEmpty else { continue }
++                let period = track["era"] as? String ?? era
++                var links = [String]()
++                for link in track["links"] as? [Object] ?? [] {
++                    guard let raw = link["url"] as? String, raw.utf8.count <= 4096,
++                          let url = URLComponents(string: raw), ["https","http"].contains(url.scheme?.lowercased() ?? ""),
++                          url.host?.isEmpty == false, url.user == nil, url.password == nil, !links.contains(raw) else { continue }
++                    links.append(raw)
++                }
++                result.append(Song(title: title, era: period, links: links, index: fold(artist.name + " " + title + " " + period)))
++            }
++        }
++        for era in root["eras"] as? [Object] ?? [] { add(era["tracks"] as? [Object] ?? [], era["name"] as? String ?? "") }
++        if result.isEmpty { add(root["tracks"] as? [Object] ?? [], "") }
++        return result
++    }
++}
+diff --git a/tweak/Sources/Shared/ArtistGrid/GridResults.swift b/tweak/Sources/Shared/ArtistGrid/GridResults.swift
+new file mode 100644
+index 0000000..01216b7
+--- /dev/null
++++ b/tweak/Sources/Shared/ArtistGrid/GridResults.swift
+@@ -0,0 +1,345 @@
++import UIKit
++
++private final class GridAPI {
++    static let shared = GridAPI()
++    typealias Artist = GridData.Artist
++    private(set) var artists = [Artist]()
++    private(set) var library = [String:[GridData.Song]]()
++    private(set) var loading = Set<String>()
++    private(set) var errors = Set<String>()
++    private var tasks = [String:URLSessionDataTask]()
++    private var order = [String]()
++    static let change = Notification.Name("sg.artistgrid.index.changed")
++    private let session: URLSession = {
++        let config = URLSessionConfiguration.ephemeral
++        config.httpShouldSetCookies = false
++        config.urlCredentialStorage = nil
++        config.timeoutIntervalForRequest = 18
++        config.timeoutIntervalForResource = 45
++        return URLSession(configuration: config)
++    }()
++    func load(_ artist: Artist? = nil) {
++        let key = artist?.id ?? ""
++        guard !loading.contains(key) else { return }
++        let address = artist == nil ? "https://artists.artistgrid.cx/artists.csv" : "https://trackerapi.artistgrid.cx/sh/\(key)/"
++        guard let url = URL(string: address) else { return }
++        loading.insert(key)
++        errors.remove(key)
++        let task = session.dataTask(with: url) { data, response, _ in
++            let ok = (response as? HTTPURLResponse)?.statusCode == 200 && response?.url?.host == url.host
++            let body = ok ? data ?? Data() : Data()
++            let directory = artist == nil ? GridData.directory(body) : []
++            let tracks = artist.map { GridData.songs(body, artist: $0) } ?? []
++            DispatchQueue.main.async {
++                self.loading.remove(key)
++                self.tasks.removeValue(forKey: key)
++                if !directory.isEmpty { self.artists = directory }
++                else if !tracks.isEmpty {
++                    self.order.removeAll { $0 == key }
++                    self.order.append(key)
++                    if self.order.count > 12 { self.library.removeValue(forKey: self.order.removeFirst()) }
++                    self.library[key] = tracks
++                } else { self.errors.insert(key) }
++                NotificationCenter.default.post(name: GridAPI.change, object: nil)
++            }
++        }
++        tasks[key] = task
++        task.resume()
++    }
++}
++
++@objc(SGGridResults)
++final class SGGridResults: NSObject {
++    @objc static func browser() -> UIViewController { GridBrowser() }
++    fileprivate func bind(_ host: UIScrollView, _ input: UITextField) {
++        list = host
++        observe(input)
++        read()
++    }
++    private static var association: UInt8 = 0
++    private weak var list: UIScrollView?
++    private weak var field: UIView?
++    private let rail = UIScrollView()
++    private let heading = UILabel()
++    private let panel = UIView()
++    private var pending: DispatchWorkItem?
++    private var query = ""
++    private var base: CGFloat?
++    private var updating = false
++    private let height: CGFloat = 94
++    private let api = GridAPI.shared
++    private var page = 0
++    private var revision = 0
++    private let filtering = DispatchQueue(label: "artistgrid.filter", qos: .userInitiated)
++    private var message: String?
++    private var timer: DispatchWorkItem?
++    private var stars: Set<String> {
++        get { Set(UserDefaults.standard.stringArray(forKey: "spotifyglass.artistgrid.stars") ?? []) }
++        set { UserDefaults.standard.set(Array(newValue), forKey: "spotifyglass.artistgrid.stars") }
++    }
++    @objc(syncList:field:) static func sync(_ list: UICollectionView, field: UIView?) {
++        let current = objc_getAssociatedObject(list, &association) as? SGGridResults
++        guard let field = field else {
++            current?.detach()
++            objc_setAssociatedObject(list, &association, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
++            return
++        }
++        let grid = current ?? SGGridResults()
++        if current == nil {
++            objc_setAssociatedObject(list, &association, grid, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
++            grid.list = list
++        }
++        if grid.field !== field { grid.observe(field) }
++        grid.read()
++        if grid.base != nil { grid.place(true) }
++    }
++    private func observe(_ view: UIView) {
++        field = view
++        let center = NotificationCenter.default
++        center.removeObserver(self)
++        for name in [UITextView.textDidChangeNotification, UITextField.textDidChangeNotification] {
++            center.addObserver(self, selector: #selector(read), name: name, object: view)
++        }
++        center.addObserver(self, selector: #selector(refresh), name: GridAPI.change, object: nil)
++        heading.font = .systemFont(ofSize: 12, weight: .bold)
++        heading.textColor = .secondaryLabel
++        panel.addSubview(heading)
++        panel.addSubview(rail)
++        rail.showsHorizontalScrollIndicator = false
++        rail.alwaysBounceHorizontal = true
++    }
++    private func detach() {
++        revision += 1
++        pending?.cancel()
++        timer?.cancel()
++        NotificationCenter.default.removeObserver(self)
++        place(false)
++    }
++    @objc private func read() {
++        let text = (field as? UITextView)?.text ?? (field as? UITextField)?.text ?? ""
++        if query.isEmpty && text.isEmpty { return }
++        let next = GridData.fold(text)
++        guard next != query else { return }
++        revision += 1
++        rail.isUserInteractionEnabled = false
++        panel.isHidden = true
++        query = next
++        page = 0
++        message = nil
++        pending?.cancel()
++        place(false)
++        if next.count < 2 { return }
++        let work = DispatchWorkItem { [weak self] in
++            guard let self = self, self.query == next, self.list?.window != nil else { return }
++            if self.api.artists.isEmpty { self.api.load() }
++            self.refresh()
++        }
++        pending = work
++        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
++    }
++    // Reserve only our band above the original content. Never become the host's data source.
++    private func place(_ show: Bool) {
++        guard !updating, let list = list else { return }
++        updating = true
++        defer { updating = false }
++        var inset = list.contentInset
++        let old = list.adjustedContentInset.top
++        let atTop = list.contentOffset.y <= -old + 1
++        if show {
++            if base == nil || abs(inset.top - ((base ?? 0) + height)) > 0.5 {
++                base = inset.top
++                inset.top += height
++                list.contentInset = inset
++                if atTop { list.contentOffset.y = -list.adjustedContentInset.top }
++            }
++            if panel.superview !== list { list.addSubview(panel) }
++            let width = list.bounds.width
++            panel.frame = CGRect(x: 0, y: -height, width: width, height: height)
++            heading.frame = CGRect(x: 16, y: 1, width: max(0, width - 32), height: 22)
++            rail.frame = CGRect(x: 0, y: 24, width: width, height: 66)
++        } else if let original = base {
++            base = nil
++            panel.removeFromSuperview()
++            if abs(inset.top - original - height) < 0.5 {
++                inset.top = original
++                list.contentInset = inset
++                if atTop { list.contentOffset.y = -list.adjustedContentInset.top }
++            }
++        }
++    }
++    private func note(_ text: String) {
++        timer?.cancel()
++        message = text
++        heading.text = text
++        UIAccessibility.post(notification: .announcement, argument: text)
++        let clear = DispatchWorkItem { [weak self] in
++            self?.message = nil
++            self?.heading.text = "ArtistGrid"
++        }
++        timer = clear
++        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: clear)
++    }
++    private func copyLink(_ value: String) {
++        UIPasteboard.general.string = value
++        note("ArtistGrid · Link copied")
++    }
++    private func card(_ title: String, _ subtitle: String, _ symbol: String, menu: UIMenu? = nil, tap: @escaping () -> Void) {
++        var config = UIButton.Configuration.tinted()
++        config.title = title
++        config.subtitle = subtitle
++        config.image = UIImage(systemName: symbol)
++        config.baseForegroundColor = .label
++        config.imagePadding = 10
++        config.titleLineBreakMode = .byTruncatingTail
++        config.subtitleLineBreakMode = .byTruncatingTail
++        config.cornerStyle = .medium
++        let button = UIButton(configuration: config, primaryAction: UIAction { _ in tap() })
++        button.configuration = config
++        button.contentHorizontalAlignment = .leading
++        button.menu = menu
++        button.accessibilityHint = subtitle
++        let x = max(16, rail.contentSize.width)
++        button.frame = CGRect(x: x, y: 2, width: min(300, max(220, rail.bounds.width - 68)), height: 60)
++        rail.addSubview(button)
++        rail.contentSize = CGSize(width: button.frame.maxX + 12, height: 64)
++    }
++    private func load(_ artist: GridData.Artist) {
++        api.load(artist)
++        note("ArtistGrid · Loading tracker…")
++        refresh()
++    }
++    @objc private func refresh() {
++        guard query.count >= 2, list?.window != nil else { return }
++        let words = self.query.split(separator: " ").map(String.init)
++        let pins = stars
++        revision += 1
++        let version = revision, artists = api.artists, library = api.library, term = self.query
++        filtering.async { [weak self, query = term] in
++            var matches = [GridData.Artist]()
++            var songs = [(GridData.Artist,GridData.Song)]()
++            for artist in artists {
++                let key = GridData.fold(artist.name)
++                if key.contains(query) || query.hasPrefix(key + " ") || (query == "artistgrid" && pins.contains(artist.id)) {
++                    matches.append(artist)
++                }
++                if let entries = library[artist.id] {
++                    for song in entries where words.allSatisfy({ song.index.contains($0) }) { songs.append((artist,song)) }
++                }
++            }
++            matches.sort {
++                func rank(_ a: GridData.Artist) -> Int { GridData.fold(a.name) == query ? 0 : pins.contains(a.id) ? 1 : 2 }
++                return rank($0) < rank($1)
++            }
++            DispatchQueue.main.async { [weak self, matches, songs] in
++                guard let self = self, self.revision == version, self.list?.window != nil else { return }
++                self.render(matches, songs, pins)
++            }
++        }
++    }
++    private func render(_ matches: [GridData.Artist], _ songs: [(GridData.Artist,GridData.Song)], _ pins: Set<String>) {
++        panel.isHidden = false
++        rail.isUserInteractionEnabled = true
++        if let first = matches.first, api.library[first.id] == nil, !api.errors.contains(first.id),
++           (query == GridData.fold(first.name) || query.hasPrefix(GridData.fold(first.name) + " ")),
++           GridData.fold(first.name).count >= 3, api.loading.count < 2 {
++            api.load(first)
++        }
++        let total = songs.count + matches.count
++        guard total > 0 || api.errors.contains("") || query == "artistgrid" || !(list is UICollectionView) else { place(false); return }
++        place(true)
++        heading.text = message ?? "ArtistGrid"
++        rail.subviews.compactMap { $0 as? UIButton }.forEach { $0.removeFromSuperview() }
++        rail.contentSize = .zero
++        rail.contentOffset = .zero
++        if total == 0 {
++            let hint = api.errors.contains("") ? "Retry artist directory" :
++                api.loading.contains("") ? "Loading artists…" : "No matches · Try an artist name"
++            card("ArtistGrid", hint, "arrow.clockwise") { [weak self] in self?.api.load() }
++            return
++        }
++        if page * 20 >= total { page = 0 }
++        if page > 0 { card("Previous", "ArtistGrid", "chevron.left") { [weak self] in self?.page -= 1; self?.refresh() } }
++        // Keep the best artist first, then show songs before remaining directory hits.
++        let lead = min(1, matches.count)
++        for i in (page * 20)..<min(total, (page + 1) * 20) {
++            if i < lead || i >= songs.count + lead {
++                let a = matches[i < lead ? i : i - songs.count]
++                let pinned = pins.contains(a.id)
++                let star = UIAction(title: pinned ? "Unstar artist" : "Star artist", image: UIImage(systemName: "star")) { [weak self] _ in
++                    guard let self = self else { return }
++                    if pinned { self.stars.remove(a.id) } else { self.stars.insert(a.id) }
++                    self.refresh()
++                }
++                let status = api.loading.contains(a.id) ? "Loading…" : api.errors.contains(a.id) ? "Retry tracker" :
++                    api.library[a.id].map { "\($0.count) songs · Refresh" } ?? "Load songs · Hold to star"
++                card(a.name, status, pinned ? "star.fill" : "person.crop.circle", menu: UIMenu(children:[star])) { [weak self] in self?.load(a) }
++            } else {
++                let (a,song) = songs[i - lead]
++                let detail = [a.name, song.era].filter { !$0.isEmpty }.joined(separator: " · ")
++                let choices = song.links.enumerated().map { index, link in
++                    UIAction(title: "Copy \(index + 1) · \(URLComponents(string: link)?.host ?? "link")") { [weak self] _ in self?.copyLink(link) }
++                }
++                card(song.title, detail, song.links.isEmpty ? "link.badge.plus" : "doc.on.doc",
++                     menu: choices.isEmpty ? nil : UIMenu(children: choices)) { [weak self] in
++                    if let first = song.links.first { self?.copyLink(first) }
++                    else { self?.note("ArtistGrid · No link available") }
++                }
++            }
++        }
++        if total > (page + 1) * 20 { card("More results", "ArtistGrid", "chevron.right") { [weak self] in self?.page += 1; self?.refresh() } }
++    }
++}
++
++// Accessible even when a Spotify update changes its internal search view classes.
++private final class GridBrowser: UIViewController {
++    private let search = UISearchBar()
++    private let host = UIScrollView()
++    private let results = SGGridResults()
++    private let toggle = UISwitch()
++    override func viewDidLoad() {
++        super.viewDidLoad()
++        title = "ArtistGrid"
++        view.backgroundColor = .systemBackground
++        search.placeholder = "Artist or loaded song"
++        search.searchBarStyle = .minimal
++        search.autocapitalizationType = .none
++        search.autocorrectionType = .no
++        let label = UILabel()
++        label.text = "Show in Spotify Search"
++        label.font = .preferredFont(forTextStyle: .body)
++        label.numberOfLines = 0
++        toggle.accessibilityLabel = label.text
++        toggle.isOn = UserDefaults.standard.object(forKey: "spotifyglass.artistgrid.inline") as? Bool ?? true
++        toggle.addTarget(self, action: #selector(toggleChanged), for: .valueChanged)
++        let row = UIStackView(arrangedSubviews: [label, toggle])
++        row.alignment = .center
++        row.spacing = 12
++        let help = UILabel()
++        help.font = .preferredFont(forTextStyle: .footnote)
++        help.numberOfLines = 0
++        help.textColor = .secondaryLabel
++        help.text = "Search for an artist first. Tap the artist to load songs, then swipe across the results or search by title. Tap a song to copy its link. Hold for other links.\n\nArtistGrid · AG2 · Numeric audio quality"
++        let stack = UIStackView(arrangedSubviews: [row, search, host, help])
++        stack.axis = .vertical
++        stack.spacing = 12
++        stack.translatesAutoresizingMaskIntoConstraints = false
++        view.addSubview(stack)
++        host.contentInsetAdjustmentBehavior = .never
++        host.clipsToBounds = true
++        let guide = view.safeAreaLayoutGuide
++        NSLayoutConstraint.activate([
++            stack.leadingAnchor.constraint(equalTo: guide.leadingAnchor, constant: 16),
++            stack.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -16),
++            stack.topAnchor.constraint(equalTo: guide.topAnchor, constant: 12),
++            host.heightAnchor.constraint(equalToConstant: 100)
++        ])
++    }
++    override func viewDidAppear(_ animated: Bool) {
++        super.viewDidAppear(animated)
++        results.bind(host, search.searchTextField)
++    }
++    @objc private func toggleChanged() {
++        UserDefaults.standard.set(toggle.isOn, forKey: "spotifyglass.artistgrid.inline")
++        NotificationCenter.default.post(name: Notification.Name("SGArtistGridInlineChanged"), object: nil)
++    }
++}
+diff --git a/tweak/Sources/Shared/ArtistGrid/GridSearch.x b/tweak/Sources/Shared/ArtistGrid/GridSearch.x
+new file mode 100644
+index 0000000..b075548
+--- /dev/null
++++ b/tweak/Sources/Shared/ArtistGrid/GridSearch.x
+@@ -0,0 +1,64 @@
++#import <UIKit/UIKit.h>
++#import "Core/SGPrefs.h"
++#import "Core/SGCore.h"
++
++@interface SGGridResults : NSObject
+++ (void)syncList:(UICollectionView *)list field:(UIView *)field;
++@end
++
++static NSHashTable<UICollectionView *> *gridLists;
++
++static UIView *gridField(UICollectionView *list) {
++    static char fieldKey;
++    static Class header;
++    if (!header) header = NSClassFromString(@"_TtC18Search_FeatureImpl20HeaderViewController");
++    for (UIResponder *r = list.nextResponder; r; r = r.nextResponder) {
++        if (![r isKindOfClass:UIViewController.class]) continue;
++        for (UIViewController *child in ((UIViewController *)r).childViewControllers) {
++            if (![child isKindOfClass:header]) continue;
++            UIView *field = SGFindIdentifier(child.viewIfLoaded, @"SearchBarSearch.TextField", &fieldKey);
++            if (field) return field;
++        }
++    }
++    // Some host builds put the field outside the header controller.
++    static char fallbackKey;
++    return SGFindIdentifier(list.window, @"SearchBarSearch.TextField", &fallbackKey);
++}
++
++%group ArtistGridResults
++%hook SGGridResultList
++- (void)layoutSubviews {
++    %orig;
++    UICollectionView *list = (UICollectionView *)self;
++    NSString *parent = list.superview.accessibilityIdentifier;
++    BOOL results = [list.accessibilityIdentifier isEqual:@"search.results"] ||
++        [parent isEqual:@"AutocompleteSERPViewController"] || [parent isEqual:@"FilterSERPViewController"];
++    if (results && list.window && ![gridLists containsObject:list]) [gridLists addObject:list];
++    UIView *field = results && list.window && SGEnabled(@"spotifyglass.artistgrid.inline") ? gridField(list) : nil;
++    [SGGridResults syncList:list field:field];
++}
++- (void)didMoveToWindow {
++    %orig;
++    UICollectionView *list = (UICollectionView *)self;
++    if (list.window) [list setNeedsLayout];
++    else [SGGridResults syncList:list field:nil];
++}
++%end
++%end
++
++%ctor {
++    if (SGHidden(SGKeyStock)) return;
++    Class list = NSClassFromString(@"_TtC18Search_FeatureImpl29TouchCancellingCollectionView");
++    if (!list) return;
++    gridLists = [NSHashTable weakObjectsHashTable];
++    [NSNotificationCenter.defaultCenter addObserverForName:@"SGArtistGridInlineChanged" object:nil
++        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
++            SGPrefsChanged();
++            BOOL enabled = SGEnabled(@"spotifyglass.artistgrid.inline");
++            for (UICollectionView *view in gridLists.allObjects) {
++                if (!enabled) [SGGridResults syncList:view field:nil];
++                [view setNeedsLayout];
++            }
++        }];
++    %init(ArtistGridResults, SGGridResultList = list);
++}
+diff --git a/tweak/Sources/Shared/Player/AudioQuality.x b/tweak/Sources/Shared/Player/AudioQuality.x
+index 46bf716..489bd5e 100644
+--- a/tweak/Sources/Shared/Player/AudioQuality.x
++++ b/tweak/Sources/Shared/Player/AudioQuality.x
+@@ -6,6 +6,19 @@
+ #import "PlayerEvents.h"
+ #import "PlayerState.h"
+ 
++static NSString *SGGridRate(SGAudioTier tier) {
++    switch (tier) {
++        case SGAudioTierNone: return nil;
++        case SGAudioTierLow: return @"≈24 kbps";
++        case SGAudioTierNormal: return @"≈96 kbps";
++        case SGAudioTierHigh: return @"≈160 kbps";
++        case SGAudioTierVeryHigh: return @"≈320 kbps";
++        case SGAudioTierLossless: return @"16-bit";
++        case SGAudioTierLossless24: return @"24-bit";
++    }
++    return nil;
++}
++
+ // The Music app's badge: semibold caption type in a capsule, a glyph before Lossless (before every tier in the redesign).
+ static const CGFloat kFontSize = 11, kFontMax = 15, kPadX = 7, kPadY = 2, kGlyphGap = 3;
+ // The redesign's, measured on the Music app's player (iOS 26, 3x): regular type in a rounded rectangle 18.3 pt tall
+@@ -159,7 +172,7 @@ static void hideBadge(UIView *badge);
+ static SGAudioQualityTransitionStatus sg_status;
+ 
+ void SGAudioQualitySettingChanged(void) {
+-    BOOL on = SGFlag(SGKeyPlayerAudioQuality, NO);
++    BOOL on = SGEnabled(SGKeyPlayerAudioQuality);
+     if (on == sg_on) return;
+     sg_on = on;
+     update(SGPlayerState());
+@@ -373,7 +386,7 @@ static __weak SGAudioQualityPanel *sg_panel;
+     BOOL rates = _shown.playingHz > 0 && _shown.hardwareHz > 0;
+     NSMutableArray<UIView *> *rows = [NSMutableArray arrayWithObject:title];
+     for (UIView *row in @[
+-        [self rowNamed:SGL(@"player.audio_quality.quality", @"Quality") value:SGAudioTierName(_shown.tier)] ?: NSNull.null,
++        [self rowNamed:SGL(@"player.audio_quality.quality", @"Quality") value:SGGridRate(_shown.tier)] ?: NSNull.null,
+         [self rowNamed:SGL(@"player.audio_quality.playing_rate", @"Sample rate") value:SGAudioSampleRateText(_shown.playingHz)] ?: NSNull.null,
+         [self rowNamed:SGL(@"player.audio_quality.hardware_rate", @"Output") value:SGAudioSampleRateText(_shown.hardwareHz)] ?: NSNull.null,
+         [self rowNamed:SGL(@"player.audio_quality.resampled", @"Resampled") value:rates ? yesNo(_shown.resampled) : nil] ?: NSNull.null,
+@@ -560,8 +573,8 @@ static void checkDetails(void) {
+ - (NSString *)text {
+     if (_status == SGAudioQualityTransitionStatusMixing) return SGL(@"player.automix.mixing", @"Mixing");
+     if (_status == SGAudioQualityTransitionStatusCrossfading) return SGL(@"player.automix.crossfading", @"Crossfading");
+-    if (_redesigned && _overrideText.length) return _overrideText;
+-    return _redesigned ? SGAudioTierBadgeName(_tier) : SGAudioTierName(_tier);
++    if (_overrideText.length) return _overrideText;
++    return SGGridRate(_tier);
+ }
+ 
+ - (CGFloat)widthForText:(NSString *)text {
+@@ -828,11 +841,26 @@ static void placeBadge(UIView *unit, BOOL redesigned, CGFloat timesDrop) {
+         // Under the middle of the bar, whose ends the two times line up with.
+         CGFloat middle = (CGRectGetMinX(leading) + CGRectGetMaxX(trailing)) / 2;
+         CGFloat room = 2 * MIN(middle - CGRectGetMaxX(leading), CGRectGetMinX(trailing) - middle) - 2 * kTimeGap;
+-        NSString *overrideText = nil;
++        // Use the current file's tier, never the requested quality or output device rate.
++        // Lossy tiers provide a nominal bitrate only. Do not invent missing sample rates.
++        NSString *compact = sg_status ? nil : SGGridRate(tier);
++        NSString *overrideText = compact;
++        if (compact && sg_shown.playingHz > 0) {
++            NSString *full = [NSString stringWithFormat:@"%@ · %@", compact, SGAudioSampleRateText(sg_shown.playingHz)];
++            // Measure for the incoming tier even on the first layout or after a track change.
++            UIFont *font = badge.badgeFont;
++            CGFloat width = 2 * kPadX + [full sizeWithAttributes:@{NSFontAttributeName:font}].width;
++            if (redesigned || SGAudioTierIsLossless(tier)) {
++                UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithFont:font scale:UIImageSymbolScaleSmall];
++                width += [UIImage systemImageNamed:@"waveform" withConfiguration:config].size.width + kGlyphGap;
++            }
++            if (ceil(width) <= room && (!redesigned || !sg_fitsBeside || sg_fitsBeside(unit, ceil(width), room)))
++                overrideText = full;
++        }
+         if (redesigned && !sg_status && sg_nextText) {
+             NSString *next = sg_nextText();
+             if (next.length) {
+-                CGFloat normalWidth = [badge widthForText:SGAudioTierBadgeName(tier)];
++                CGFloat normalWidth = [badge widthForText:overrideText ?: SGAudioTierBadgeName(tier)];
+                 CGFloat nextWidth = [badge widthForText:next];
+                 if (nextWidth <= room && (!sg_fitsBeside || sg_fitsBeside(unit, nextWidth, room) || !sg_fitsBeside(unit, normalWidth, room))) {
+                     overrideText = next;
+@@ -927,7 +955,7 @@ void SGAudioQualityRefresh(void) {
+ static SGAudioQualityWatcher *sg_watcher;
+ 
+ %ctor {
+-    sg_on = SGFlag(SGKeyPlayerAudioQuality, NO);
++    sg_on = SGEnabled(SGKeyPlayerAudioQuality);
+     ensureQualityActivityObserver();
+     sg_watcher = [SGAudioQualityWatcher new];
+     SGAddPlayerStateObserver(sg_watcher);
