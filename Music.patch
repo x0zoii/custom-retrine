@@ -232,7 +232,7 @@ index 00000000..d259e7aa
 +}
 +@end
 diff --git a/tweak/Sources/App/ModSettings.x b/tweak/Sources/App/ModSettings.x
-index a10e9c27..65be1f82 100644
+index a10e9c27..0ee5ae1a 100644
 --- a/tweak/Sources/App/ModSettings.x
 +++ b/tweak/Sources/App/ModSettings.x
 @@ -1,15 +1,12 @@
@@ -259,7 +259,15 @@ index a10e9c27..65be1f82 100644
  #import <stdatomic.h>
  #import "Core/SGCore.h"
  #import "Settings/SGPage.h"
-@@ -79,27 +76,6 @@ static NSUInteger cachedFlagOverrideCount(void) {
+@@ -29,6 +26,7 @@
+ #import "Shared/ListeningStats/ListeningStats.h"
+ #import "Shared/HeadGestures/HeadGestures.h"
+ #import "Shared/Player/PlayerSettings.h"
++#import "Shared/Player/AudioQuality.h"
+ #import "Shared/Player/DJQueue.h"
+ #import "Shared/Sing/Sing.h"
+ #if SG_CLOVER
+@@ -79,27 +77,6 @@ static NSUInteger cachedFlagOverrideCount(void) {
      return forced;
  }
  
@@ -287,7 +295,7 @@ index a10e9c27..65be1f82 100644
  // Each part of Spotify on a tile of its own color, as Settings lists its own, so a row is found by its color.
  static SGModRow *pageRow(NSString *title, NSString *symbol, UIColor *color, UIViewController *(^page)(void)) {
      return SGWithTile(SGPageRow(title, page), symbol, color);
-@@ -206,11 +182,9 @@ static NSArray *canonicalPlace(NSArray *place) {
+@@ -206,11 +183,9 @@ static NSArray *canonicalPlace(NSArray *place) {
  @end
  #endif
  
@@ -301,7 +309,7 @@ index a10e9c27..65be1f82 100644
      // A build the lock screen cannot open leads the page, above the tweaks: it is the one thing here
      // that no switch can put right, and it is worth reading before anything else.
      SGModRow *signing = SGSigningWarningRow();
-@@ -389,7 +363,17 @@ static UIViewController *modSettingsPage(void) {
+@@ -389,7 +364,17 @@ static UIViewController *modSettingsPage(void) {
              flags,
              mod,
      ])];
@@ -320,7 +328,7 @@ index a10e9c27..65be1f82 100644
      page.tiles = YES;
      page.searchable = YES;
      // Read once, as the rows are: a switch flipped while the page is open does not move it.
-@@ -403,92 +387,93 @@ static UIViewController *modSettingsPage(void) {
+@@ -403,92 +388,93 @@ static UIViewController *modSettingsPage(void) {
      return page;
  }
  
@@ -489,7 +497,7 @@ index a10e9c27..65be1f82 100644
  }
  
  static UIViewController *settingsListIn(UIViewController *page, Class kind) {
-@@ -500,63 +485,10 @@ static UIViewController *settingsListIn(UIViewController *page, Class kind) {
+@@ -500,63 +486,10 @@ static UIViewController *settingsListIn(UIViewController *page, Class kind) {
      return nil;
  }
  
@@ -557,10 +565,13 @@ index a10e9c27..65be1f82 100644
  static BOOL isSettingsRoot(UIViewController *list) {
      for (UIViewController *page in list.navigationController.viewControllers) {
          UIViewController *found = settingsListIn(page, list.class);
-@@ -568,89 +500,36 @@ static BOOL isSettingsRoot(UIViewController *list) {
- %hook _TtC21Settings_PlatformImpl26SettingsListViewController
- - (void)viewDidLayoutSubviews {
-     %orig;
+@@ -565,92 +498,63 @@ static BOOL isSettingsRoot(UIViewController *list) {
+     return YES;
+ }
+ 
+-%hook _TtC21Settings_PlatformImpl26SettingsListViewController
+-- (void)viewDidLayoutSubviews {
+-    %orig;
 -    BOOL root = isSettingsRoot((UIViewController *)self);
 -    for (UIView *sub in ((UIViewController *)self).view.subviews) {
 -        if (![sub isKindOfClass:UICollectionView.class]) continue;
@@ -586,22 +597,10 @@ index a10e9c27..65be1f82 100644
 -        [row trackForList:(UICollectionView *)sub];
 -        objc_setAssociatedObject(sub, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 -        [sub addSubview:row];
-+    UIViewController *owner = (UIViewController *)self;
-+    // Manage Defaults, in the Saved in sheet, is a list of this class too.
-+    for (UIView *view = owner.view.superview; view; view = view.superview) if (SGClassNamed(view.class, @"ATPContainerView")) return;
-+    BOOL root = isSettingsRoot(owner);
-+    for (UIView *view in owner.view.subviews) {
-+        if (![view isKindOfClass:UICollectionView.class] || view.bounds.size.width < 200) continue;
-+        UICollectionView *list = (UICollectionView *)view;
-+        BOOL attached = objc_getAssociatedObject(list, &kPageKey) != nil;
-+        // A page that laid itself out before it was on the stack looked like the list for as long as that took.
-+        if (root && !attached) attach(owner, list);
-+        else if (!root && attached) detach(list);
-+        break;
-     }
- }
- %end
- 
+-    }
+-}
+-%end
+-
 -// The drawer's list (trees/test6.txt: SideDrawerListCollectionView under the profile header, Your
 -// plan its first cell) is one of several collection views on the page, so it is found by name, and
 -// its class is kept for the list's own layout below to know it by. Spotify 9.1.90 and 9.2.0 both
@@ -619,21 +618,56 @@ index a10e9c27..65be1f82 100644
 -        row.drawer = YES;
 -        [row trackForList:list];
 -        objc_setAssociatedObject(list, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
--    }
++// Spotify shares this controller across settings. Refresh a quality list once per picker change.
++static void refreshQualityList(UIViewController *owner, UICollectionView *list) {
++    static char refreshedKey;
++    NSUInteger revision = SGAudioQualityPickerRevision();
++    if (!revision || [objc_getAssociatedObject(list, &refreshedKey) unsignedIntegerValue] == revision) return;
++    BOOL quality = [owner.title isEqual:@"Media quality"] || [owner.parentViewController.title isEqual:@"Media quality"];
++    if (!quality) {
++        NSString *veryHigh = SGAudioTierName(SGAudioTierVeryHigh);
++        quality = SGFirstView(list, ^BOOL(UIView *view) {
++            if (![view isKindOfClass:UILabel.class]) return NO;
++            NSString *text = ((UILabel *)view).text;
++            return [text isEqual:@"Media quality"] || [text isEqual:veryHigh] ||
++                   [text isEqual:@"Wi-Fi streaming"] || [text isEqual:@"Cellular streaming"];
++        }) != nil;
+     }
 -    if (row.superview != list) [list addSubview:row];
--}
--
++    if (!quality) return;
++    objc_setAssociatedObject(list, &refreshedKey, @(revision), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++    dispatch_async(dispatch_get_main_queue(), ^{
++        if (list.window && !list.hasUncommittedUpdates) [list reloadData];
++        else objc_setAssociatedObject(list, &refreshedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++    });
+ }
+ 
 -%hook _TtC23SideDrawer_ListPageImpl18ListViewController
--- (void)viewDidLayoutSubviews {
--    %orig;
++%hook _TtC21Settings_PlatformImpl26SettingsListViewController
+ - (void)viewDidLayoutSubviews {
+     %orig;
 -    SGForEachView(((UIViewController *)self).view, ^(UIView *v) {
 -        if (![v isKindOfClass:UICollectionView.class] || !SGClassNamed(v.class, @"SideDrawerListCollectionView")) return;
 -        sg_drawerList = v.class;
 -        attachDrawerRow((UICollectionView *)v);
 -    });
--}
--%end
--
++    UIViewController *owner = (UIViewController *)self;
++    // Manage Defaults, in the Saved in sheet, is a list of this class too.
++    for (UIView *view = owner.view.superview; view; view = view.superview) if (SGClassNamed(view.class, @"ATPContainerView")) return;
++    BOOL root = isSettingsRoot(owner);
++    for (UIView *view in owner.view.subviews) {
++        if (![view isKindOfClass:UICollectionView.class] || view.bounds.size.width < 200) continue;
++        UICollectionView *list = (UICollectionView *)view;
++        BOOL attached = objc_getAssociatedObject(list, &kPageKey) != nil;
++        // A page that laid itself out before it was on the stack looked like the list for as long as that took.
++        if (root && !attached) attach(owner, list);
++        else if (!root && attached) detach(list);
++        if (!root) refreshQualityList(owner, list);
++        break;
++    }
+ }
+ %end
+ 
 -// The lists lay out after their controllers and again whenever their content changes. The drawer's
 -// can fill after its controller laid out, so its row is made or put back there too. Either list's row
 -// that Spotify took away with the list's subviews is put back before it is placed.
@@ -1487,7 +1521,7 @@ index d56800d3..899d9f21 100644
  
  // Each tab's list paints itself the base surface from its own pass, and may have before the page first laid
 diff --git a/tweak/Sources/Redesigned/Artist/ArtistHeader.x b/tweak/Sources/Redesigned/Artist/ArtistHeader.x
-index 2fea543f..4bcff2a7 100644
+index 2fea543f..3c889c40 100644
 --- a/tweak/Sources/Redesigned/Artist/ArtistHeader.x
 +++ b/tweak/Sources/Redesigned/Artist/ArtistHeader.x
 @@ -42,7 +42,6 @@ static char kBoundHeroKey;
@@ -1545,12 +1579,14 @@ index 2fea543f..4bcff2a7 100644
      SGRArtistHeaderReference *reference = objc_getAssociatedObject(page, &kPageHeaderKey);
      if (!reference) {
          reference = [SGRArtistHeaderReference new];
-@@ -925,8 +957,7 @@ static void applyContent(UIView *header, UIView *container, SGRHeaderInfo *info,
+@@ -924,9 +956,8 @@ static void applyContent(UIView *header, UIView *container, SGRHeaderInfo *info,
+     __weak UIView *weakPage = page;
      BOOL named = SGRArtistURI(page, more.accessibilityIdentifier) != nil;
      // The Music app's row: Info where shuffle was. Spotify's shuffle stays in its concealed row, for Play's hold.
-     [info showLeadingSymbol:@"info" label:SGL(@"settings.artist.hide.about.title", @"About") action:!named ? nil : ^{
+-    [info showLeadingSymbol:@"info" label:SGL(@"settings.artist.hide.about.title", @"About") action:!named ? nil : ^{
 -        NSString *uri = SGRArtistPageArtist(weakPage, NULL);
 -        if (uri) SGOpenSpotifyURI([NSURL URLWithString:[uri stringByAppendingString:@":about"]]);
++    [info showLeadingSymbol:@"artistInfo" label:SGL(@"settings.artist.hide.about.title", @"About") action:!named ? nil : ^{
 +        SGROpenArtistAbout(weakPage);
      }];
      [info showShuffle:nil play:play trailing:follow trailingFallback:nil playColor:fieldColor];
@@ -1652,6 +1688,62 @@ index d175330f..eded0c2d 100644
          }
      });
  }
+diff --git a/tweak/Sources/Redesigned/Artist/ArtistSections.x b/tweak/Sources/Redesigned/Artist/ArtistSections.x
+index d56cea8e..8e5a48b8 100644
+--- a/tweak/Sources/Redesigned/Artist/ArtistSections.x
++++ b/tweak/Sources/Redesigned/Artist/ArtistSections.x
+@@ -330,6 +330,7 @@ static UIView *itemIdentifier(UIView *view, NSString *identifier) {
+ }
+ 
+ #import "ArtistSectionStyle.h"
++#import "Redesigned/Kit/SGRAppleMusic.h"
+ 
+ static NSString *visiblePopularURI(UIView *cell, UIView **listRow, UIView **art, UIView **wrapper, UIView **rank) {
+     UIView *loaded = itemIdentifier(cell, loadedRowID);
+@@ -800,6 +801,19 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
+ }
+ %end
+ 
++// The collapsed footer carries both the preview track and the live Show more button.
++static char previewKey, previewAlphaKey;
++static void setHiddenPreview(UICollectionViewCell *cell, UIView *preview) {
++    UIView *previous = objc_getAssociatedObject(cell, &previewKey);
++    if (previous != preview) {
++        NSNumber *alpha = objc_getAssociatedObject(cell, &previewAlphaKey);
++        if (previous && previous.alpha == 0) previous.alpha = alpha.doubleValue;
++        objc_setAssociatedObject(cell, &previewKey, preview, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++        objc_setAssociatedObject(cell, &previewAlphaKey, preview ? @(preview.alpha) : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++    }
++    if (preview.alpha != 0) preview.alpha = 0;
++}
++
+ %hook _TtC12Element_List18CollectionViewCell
+ - (UICollectionViewLayoutAttributes *)preferredLayoutAttributesFittingAttributes:(UICollectionViewLayoutAttributes *)attributes {
+     UICollectionViewCell *cell = (UICollectionViewCell *)self;
+@@ -886,6 +900,15 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
+     }
+     if (settled && !objc_getAssociatedObject(cell, &kShelvesKey)) SGRCollapseCell(cell, settled.doubleValue, &kSettledKey);
+     watchReleaseHold(cell, onPage);
++    UIView *preview = nil;
++    if (onPage && !popularLimit && SGRAppleMusic()) {
++        UIView *button = SGPopularButton(cell);
++        if (button && SGPopularSongIn(cell.contentView).more) {
++            UIView *row = itemIdentifier(cell.contentView, loadedRowID);
++            if (row && ![button isDescendantOfView:row]) preview = row;
++        }
++    }
++    setHiddenPreview(cell, preview);
+     if (onPage) {
+         if (SGRThemeStyle) SGRThemeArtistPopularRow(itemIdentifier(cell, loadedRowID));
+         popularBars(cell);
+@@ -906,6 +929,7 @@ static UICollectionViewLayoutAttributes *dropCell(UICollectionViewCell *cell, UI
+     else if (listPage(cell)) [cell setNeedsLayout];
+ }
+ - (void)prepareForReuse {
++    setHiddenPreview((UICollectionViewCell *)self, nil);
+     mountShelves((UICollectionViewCell *)self, nil, 0);
+     styleSection((UICollectionViewCell *)self, nil);
+     [SGRExtraCovers() forget:(UIView *)self];
 diff --git a/tweak/Sources/Redesigned/ContextMenu/ContextMenu.x b/tweak/Sources/Redesigned/ContextMenu/ContextMenu.x
 index 2eba7ba2..85697902 100644
 --- a/tweak/Sources/Redesigned/ContextMenu/ContextMenu.x
@@ -1700,7 +1792,7 @@ index 2eba7ba2..85697902 100644
          return;
      }
 diff --git a/tweak/Sources/Redesigned/Home/HomeHeader.x b/tweak/Sources/Redesigned/Home/HomeHeader.x
-index e9018489..daed131a 100644
+index e9018489..a036cae8 100644
 --- a/tweak/Sources/Redesigned/Home/HomeHeader.x
 +++ b/tweak/Sources/Redesigned/Home/HomeHeader.x
 @@ -21,6 +21,7 @@
@@ -1738,7 +1830,25 @@ index e9018489..daed131a 100644
  }
  
  // The feed's page in front within `view`, shown in a window: later subviews and their own are drawn over earlier ones,
-@@ -1319,10 +1318,59 @@ static void revealCompactTitle(UILabel *title) {
+@@ -1091,6 +1090,8 @@ static CGRect layoutPill(UIView *header, UIStackView *stack, UIView *face, CGRec
+     // button and the avatar are one group, which the Filter menu takes away while it is up.
+     UIView *shape = SGRGlassGroupPillInside(glass, face ? @[buttons.filter, face] : @[buttons.filter], &kPillGlassKey, pill.size);
+     showPill(shape, buttons.alpha, 1, NO);
++    // The row stays in the Apple Music look, and so does its glass, whatever an earlier pass over a scrolled page left.
++    if (SGRAppleMusic() && buttons.alpha == 1) SGRShowGlass(shape, YES);
+     SGRGlassBacks(shape, buttons.filter);
+     layoutFriday(glass, pill.size);
+     return pill;
+@@ -1139,6 +1140,8 @@ static void paintTint(SGRHomeTintView *tint, BOOL animated) {
+             top = SGRFieldColorFor(accent ?: art.banner.color);
+         else top = art.banner.color ?: (music ? art.music.color ?: UIColor.blackColor : top);
+     }
++    // The song's own light is over every page of the Apple Music look (SongWash.x); a second color under it would mix.
++    if (SGRAppleMusic()) top = UIColor.blackColor;
+     NSArray *colors = @[(id)top.CGColor, (id)[top colorWithAlphaComponent:0].CGColor];
+     if (!animated || !tint.window) [layer removeAnimationForKey:@"colors"];
+     if ([layer.colors isEqualToArray:colors]) return;
+@@ -1319,10 +1322,59 @@ static void revealCompactTitle(UILabel *title) {
      }
  }
  
@@ -1752,16 +1862,16 @@ index e9018489..daed131a 100644
 +
 +static void shadeRow(UIView *header, CGFloat scrolled) {
 +    static char shadeKey;
-+    static const CGFloat kBelow = 28, kFull = 44;
++    static const CGFloat kBelow = 24, kFull = 12;
 +    SGRHomeRowShade *shade = objc_getAssociatedObject(header, &shadeKey);
 +    if (!shade) {
 +        shade = [SGRHomeRowShade new];
 +        shade.userInteractionEnabled = NO;
 +        shade.accessibilityElementsHidden = YES;
 +        CAGradientLayer *layer = (CAGradientLayer *)shade.layer;
-+        layer.colors = @[(id)[UIColor colorWithWhite:0 alpha:0.94].CGColor, (id)[UIColor colorWithWhite:0 alpha:0.86].CGColor,
++        layer.colors = @[(id)[UIColor colorWithWhite:0 alpha:1].CGColor, (id)[UIColor colorWithWhite:0 alpha:0.97].CGColor,
 +                         (id)[UIColor colorWithWhite:0 alpha:0].CGColor];
-+        layer.locations = @[@0, @0.6, @1];
++        layer.locations = @[@0, @0.78, @1];
 +        objc_setAssociatedObject(header, &shadeKey, shade, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 +    }
 +    if (header.subviews.firstObject != shade) [header insertSubview:shade atIndex:0];
@@ -1798,7 +1908,16 @@ index e9018489..daed131a 100644
      CGFloat scrolled = MAX(0, scroll.contentOffset.y + scroll.adjustedContentInset.top), faded = MAX(1, title.bounds.size.height);
      CGFloat alpha = 1 - MIN(1, scrolled / faded);
      // Past the title's height the whole row has faded out and stops rising.
-@@ -1699,15 +1747,27 @@ void SGRHomeContentChanged(UIView *view) {
+@@ -1631,7 +1683,7 @@ static void layoutHeader(UIViewController *page) {
+     revealCompactTitle(title);
+     UIScrollView *previousFeed = sg_feed;
+     reconcileHome(view);
+-    if (newHeader && sg_feed && sg_feed == previousFeed && !keepTitle()) followScroll(sg_feed);
++    if ((newHeader || SGRAppleMusic()) && sg_feed && sg_feed == previousFeed && !keepTitle()) followScroll(sg_feed);
+ 
+     static dispatch_once_t once;
+     dispatch_once(&once, ^{
+@@ -1699,15 +1751,27 @@ void SGRHomeContentChanged(UIView *view) {
  // in its view, the page view, for the Home the title is in, has its Home choose its page again (reconcileHome), and on a
  // Friday has the page read its artwork for the pill's ring once laid out; what its shelves show next comes with their
  // own passes (SGRHomeContentChanged).
@@ -1830,7 +1949,7 @@ index e9018489..daed131a 100644
  %end
  
  %group SGRHomeThemeAppearance
-@@ -1767,6 +1827,10 @@ void SGRInstallHomeThemeAppearance(void) {
+@@ -1767,6 +1831,10 @@ void SGRInstallHomeThemeAppearance(void) {
          dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ SGLanguage(); });
      });
      %init;
@@ -2267,6 +2386,113 @@ index 2ec8e3da..7b2b45bb 100644
 -    [SGTopController() presentViewController:nav animated:YES completion:nil];
 +    SGPresentColorSheet(sheet, sheet.picker, chosen);
  }
+diff --git a/tweak/Sources/Redesigned/Kit/SGRActionRow.h b/tweak/Sources/Redesigned/Kit/SGRActionRow.h
+index ebbaa365..2e98b58d 100644
+--- a/tweak/Sources/Redesigned/Kit/SGRActionRow.h
++++ b/tweak/Sources/Redesigned/Kit/SGRActionRow.h
+@@ -114,6 +114,7 @@ static inline UIImage *SGRCutOutMask(UIView *view, CGRect shape, UIImageView *gl
+ // view, hidden while off). Spotify's own off gray read as a disabled button beside the white download
+ // (issue #65). A button with no such dot keeps Spotify's colors. nil, the default, reads no dot.
+ @property (nonatomic, copy) UIColor *onGlyphColor;
++@property (nonatomic) BOOL likedShuffle;
+ // For a button that shows its state only as a word in the app's language (the artist's Follow): YES with
+ // whether it is on once the state is known, from wherever the page reads it. The button then draws
+ // stateOffSymbol, or stateOnSymbol in onGlyphColor (default accent), and nothing while it answers NO. Set before the
+diff --git a/tweak/Sources/Redesigned/Kit/SGRActionRow.m b/tweak/Sources/Redesigned/Kit/SGRActionRow.m
+index 174e25ff..69a49ec0 100644
+--- a/tweak/Sources/Redesigned/Kit/SGRActionRow.m
++++ b/tweak/Sources/Redesigned/Kit/SGRActionRow.m
+@@ -548,6 +548,7 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
+ 
+ @implementation SGRMirrorButton {
+     UIView *_flatCircle;
++    UIView *_shuffleFill;
+     UIImageView *_glyph;
+     UIImageView *_sparkle;
+     __weak UIImageView *_watchedGlyph;
+@@ -633,6 +634,21 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
+     if (![_glyph.tintColor isEqual:ink]) _glyph.tintColor = ink;
+ }
+ 
++static UIImage *artistInfoGlyph(void) {
++    static UIImage *image;
++    static dispatch_once_t once;
++    dispatch_once(&once, ^{
++        UIFont *font = [UIFont systemFontOfSize:24 weight:UIFontWeightSemibold];
++        NSDictionary *attributes = @{NSFontAttributeName: font};
++        CGSize size = [@"i" sizeWithAttributes:attributes];
++        UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(size.height, size.height)];
++        image = [[renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
++            [@"i" drawAtPoint:CGPointMake((size.height - size.width) / 2, 0) withAttributes:attributes];
++        }] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
++    });
++    return image;
++}
++
+ - (void)showSymbol:(NSString *)symbol label:(NSString *)label action:(dispatch_block_t)action {
+     if (!action) {
+         _ownAction = nil;
+@@ -641,7 +657,8 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
+     if (!_ownAction) [self feedFrom:nil];
+     _ownAction = [action copy];
+     UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithWeight:UIImageSymbolWeightMedium];
+-    UIImage *image = [[UIImage systemImageNamed:symbol withConfiguration:config] imageWithAlignmentRectInsets:UIEdgeInsetsZero];
++    UIImage *image = [symbol isEqual:@"artistInfo"] ? artistInfoGlyph()
++        : [[UIImage systemImageNamed:symbol withConfiguration:config] imageWithAlignmentRectInsets:UIEdgeInsetsZero];
+     if (![_glyph.image isEqual:image]) _glyph.image = image;
+     [self refreshSymbolTint];
+     _glyph.hidden = NO;
+@@ -676,6 +693,11 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
+                                     : SGRGlassCapsuleInside(self, &kMirrorGlassKey, CGSizeMake(side + reach, side), NO);
+         if (!CGPointEqualToPoint(glass.center, middle)) glass.center = middle;
+     }
++    if (_shuffleFill) {
++        _shuffleFill.bounds = CGRectMake(0, 0, side, side);
++        _shuffleFill.center = middle;
++        _shuffleFill.layer.cornerRadius = side / 2;
++    }
+     // By bounds and center, not frame: a press scales the glyph itself while the button is paired.
+     CGRect glyph = CGRectMake(0, 0, kMirrorGlyph, kMirrorGlyph);
+     CGPoint center = CGPointMake(round((bounds.size.width - kMirrorGlyph) / 2) + kMirrorGlyph / 2,
+@@ -935,6 +957,7 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
+ - (void)feedFrom:(UIView *)source {
+     if (_source != source || !source) {
+         _sparkle.hidden = YES;
++        _shuffleFill.hidden = YES;
+         _watchedGlyph = nil;
+         _stateShown = -1;
+         self.accessibilityValue = nil;
+@@ -1016,6 +1039,19 @@ static BOOL mirrorSceneBackgrounded(UIView *view) {
+     }
+     UIColor *ownColor = !self.onGlyphColor ? self.glyphColor
+                       : hasDot ? (on ? self.onGlyphColor : self.glyphColor ?: SGRPrimary()) : nil;
++    BOOL liked = shuffle && self.likedShuffle;
++    if (liked) {
++        ownColor = UIColor.whiteColor;
++        if (!hasDot) on = (source.accessibilityTraits & UIAccessibilityTraitSelected) != 0;
++        if (on && !_shuffleFill) {
++            _shuffleFill = [UIView new];
++            _shuffleFill.userInteractionEnabled = NO;
++            _shuffleFill.backgroundColor = [UIColor colorWithWhite:1 alpha:0.28];
++            [self insertSubview:_shuffleFill belowSubview:_glyph];
++            [self setNeedsLayout];
++        }
++    }
++    _shuffleFill.hidden = !liked || !on;
+     if (!useLiveShuffle && (hasDot || !glyph) && self.fallbackGlyph) {
+         _takenGlyph = nil;
+         if (_glyph.image != self.fallbackGlyph) _glyph.image = self.fallbackGlyph;
+@@ -1322,7 +1358,9 @@ void SGRLayoutCompactTitle(UIView *page, SGRHeaderInfo *info, NSString *name, UI
+         }) : nil;
+         state.local = text;
+     }
+-    if (text && !owns) fitPinnedTitle(page, text, text);
++    // Below iOS 26 the label's holder has the capsule and is fitted whole (PlaylistBar.x); the label moved in it stood beside it.
++    BOOL held = SGBelowiOS26() && [text.superview isKindOfClass:SGClassOnce(objc_lookUpClass("SPTEncoreLabel"))];
++    if (text && !owns && !held) fitPinnedTitle(page, text, text);
+     [state update];
+ }
+ 
 diff --git a/tweak/Sources/Redesigned/Kit/SGRAlertHook.x b/tweak/Sources/Redesigned/Kit/SGRAlertHook.x
 index 1c5e01a8..1f076088 100644
 --- a/tweak/Sources/Redesigned/Kit/SGRAlertHook.x
@@ -2469,8 +2695,20 @@ index 8002d27e..49341aee 100644
      if (!CGRectEqualToRect(holder.frame, frame)) holder.frame = frame;
      UIView *pane = SGRGlassGroupPillInside(holder, grouped, key, frame.size);
      if ([pane isKindOfClass:SGLegacyGlassView.class]) {
+diff --git a/tweak/Sources/Redesigned/Kit/SGRHeaderInfo.h b/tweak/Sources/Redesigned/Kit/SGRHeaderInfo.h
+index b23caf32..3c556bf9 100644
+--- a/tweak/Sources/Redesigned/Kit/SGRHeaderInfo.h
++++ b/tweak/Sources/Redesigned/Kit/SGRHeaderInfo.h
+@@ -110,6 +110,7 @@ typedef struct { CGFloat titleTop, playTop; } SGRHeaderPlacement;
+ @property (nonatomic) BOOL roundPlay;
+ // Full-size muted glass beside a system Play/Pause glyph. Set before feeding the artist's row.
+ @property (nonatomic) BOOL artistControls;
++@property (nonatomic) BOOL likedShuffle;
+ // In shuffle's place, a button of the page's own instead of Spotify's shuffle (the artist's Info, its shuffle being Play's
+ // hold): SGRMirrorButton's -showSymbol:label:action:, and -showShuffle:...'s shuffle is passed over while it is there.
+ // nil `action` gives the place back to shuffle. Cheap to call again on every pass.
 diff --git a/tweak/Sources/Redesigned/Kit/SGRHeaderInfo.m b/tweak/Sources/Redesigned/Kit/SGRHeaderInfo.m
-index d65ec19f..70fe4d1e 100644
+index d65ec19f..a3c5fc1f 100644
 --- a/tweak/Sources/Redesigned/Kit/SGRHeaderInfo.m
 +++ b/tweak/Sources/Redesigned/Kit/SGRHeaderInfo.m
 @@ -1,5 +1,6 @@
@@ -2490,7 +2728,19 @@ index d65ec19f..70fe4d1e 100644
  // The pinned top bar under the top safe area, how far past its line the content goes before it is clipped, and how
  // far under the line the clip fades in, clear at the line and opaque from there.
  static const CGFloat kTopBar = 44, kUnderBar = 0.5, kBarFade = 14;
-@@ -1308,8 +1310,8 @@ static CGFloat stackedTextWidth(CGFloat width) { return MAX(0, width - 2 * kSide
+@@ -992,7 +994,10 @@ static UIView *fullBleedBehind(UIView *info) {
+         _trailing.stateOnSymbol = self.trailingOnSymbol;
+     }
+     if (_leadingOwn) shuffle = nil;
+-    else if (shuffle) [_shuffle feedFrom:shuffle];
++    else if (shuffle) {
++        _shuffle.likedShuffle = self.likedShuffle;
++        [_shuffle feedFrom:shuffle];
++    }
+     if (play) {
+         if (playColor && playInPageColour()) _play.contentColor = playColor;
+         // The accent as it is now: Automatic moves it with the page.
+@@ -1308,8 +1313,8 @@ static CGFloat stackedTextWidth(CGFloat width) { return MAX(0, width - 2 * kSide
          CGFloat side = SGRActionHeight, level = y + round((row - side) / 2);
          CGRect play = CGRectMake(round((width - row) / 2), y, row, row);
          _play.frame = play;
@@ -4009,7 +4259,7 @@ index e0ba2f69..5fa56027 100644
      }]];
      SGPresentDark(alert);
 diff --git a/tweak/Sources/Redesigned/Navbar/TabBar.x b/tweak/Sources/Redesigned/Navbar/TabBar.x
-index c208d1f0..c7a51382 100644
+index c208d1f0..1fb7f17f 100644
 --- a/tweak/Sources/Redesigned/Navbar/TabBar.x
 +++ b/tweak/Sources/Redesigned/Navbar/TabBar.x
 @@ -15,10 +15,11 @@
@@ -4206,7 +4456,43 @@ index c208d1f0..c7a51382 100644
          apart = trailing ? [NSMutableArray arrayWithObject:trailing] : [NSMutableArray array];
          hideLabels = YES;
      }
-@@ -1677,6 +1609,8 @@ static void setMinimized(BOOL minimized, BOOL animated) {
+@@ -1671,12 +1603,44 @@ static void holdCircle(SGRHandOver *pending, CGFloat share) {
+     }
+ }
+ 
++// Below iOS 26 the trailing circle grows out of its middle as the row draws in, and shrinks into it as the row comes back.
++// By size alone: a blur loses what it blurs while anything over it is faded.
++static const CGFloat kCircleSeed = 0.01;
++
++// A picture of the circle where it stands, not yet in the host: the bar itself is empty and hidden once the row is laid out.
++static UIView *circlePicture(SGRSystemTabBar *circle, UIView *host) {
++    UIView *platter = circle.legacy;
++    if (!platter.window || SGRReduceMotion()) return nil;
++    UIView *picture = [platter snapshotViewAfterScreenUpdates:NO];
++    picture.userInteractionEnabled = NO;
++    picture.accessibilityElementsHidden = YES;
++    picture.frame = [host convertRect:platter.bounds fromView:platter];
++    return picture;
++}
++
++static void growCircle(UIView *host, UIView *coming, UIView *leaving) {
++    if (SGRReduceMotion()) return;
++    CGAffineTransform seed = CGAffineTransformMakeScale(kCircleSeed, kCircleSeed);
++    if (coming) {
++        [coming.layer removeAllAnimations];
++        [UIView performWithoutAnimation:^{ coming.transform = seed; }];
++        SGRAnimate(SGRMotionBar, ^{ coming.transform = CGAffineTransformIdentity; }, nil);
++    }
++    if (leaving) {
++        [UIView performWithoutAnimation:^{ [host addSubview:leaving]; }];
++        [UIView animateWithDuration:0.2 delay:0 options:UIViewAnimationOptionCurveEaseIn animations:^{ leaving.transform = seed; }
++                         completion:^(BOOL finished) { [leaving removeFromSuperview]; }];
++    }
++}
++
+ static void setMinimized(BOOL minimized, BOOL animated) {
+     UIView *stockBar = sg_stockBar;
+     if (minimized && !objc_getAssociatedObject(stockBar, &kStockAppearanceKey)) return;
      NSArray<UIView *> *sources = minimized ? tabItems(stockBar) : nil;
      if (minimized && sources.count < kMinimumMinimizedTabs) minimized = NO;
      if (minimized == SGRTabBarMinimized() || (minimized && SGRBarCovered(sg_visual))) return;
@@ -4215,7 +4501,24 @@ index c208d1f0..c7a51382 100644
      // Spotify's regular width bar is not the glass one's row of tabs; it stays as it is.
      if (minimized && (!stockBar.window || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassCompact)) return;
      UIView *host = objc_getAssociatedObject(stockBar, &kHostKey);
-@@ -1846,7 +1780,7 @@ CGRect SGRTabBarGlassRow(UIView *view) {
+@@ -1707,10 +1671,16 @@ static void setMinimized(BOOL minimized, BOOL animated) {
+         CALayer *shown = pane.presentationLayer ?: pane;
+         CGRect previous = [shown convertRect:shown.bounds toLayer:host.layer.presentationLayer ?: host.layer];
+         sg_keepApart = NO;
++        SGRSystemTabBar *circle = objc_getAssociatedObject(stockBar, &kApartBarKey);
++        BOOL had = circle && !circle.hidden;
++        UIView *leaving = animated && had ? circlePicture(circle, host) : nil;
+         if (animated) [bar.legacy prepareRoll:bar.sources inHost:host];
+         else [bar.legacy finishRoll];
+         [UIView performWithoutAnimation:^{ syncBar(stockBar,nil); }];
+         if (change != sg_barChange) return;
++        circle = objc_getAssociatedObject(stockBar, &kApartBarKey);
++        BOOL has = circle && !circle.hidden;
++        if (animated) growCircle(host, has && !had ? circle.legacy : nil, has ? nil : leaving);
+         if (animated) {
+             [bar.legacy rollFrom:previous sources:bar.sources inHost:host];
+             SGRAnimate(SGRMotionBar,^{ SGRNowPlayingBarFollowTabBar(); },nil);
+@@ -1846,7 +1816,7 @@ CGRect SGRTabBarGlassRow(UIView *view) {
      UIView *stockBar = sg_stockBar;
      UIView *host = stockBar ? objc_getAssociatedObject(stockBar, &kHostKey) : nil;
      if (!view || !host.window || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassCompact) return CGRectNull;
@@ -4224,7 +4527,7 @@ index c208d1f0..c7a51382 100644
      if (CGRectIsNull(row) || CGRectIsEmpty(row)) return CGRectNull;
      return [host convertRect:row toView:view];
  }
-@@ -1906,7 +1840,6 @@ static __weak UIView *sg_passBar;
+@@ -1906,7 +1876,6 @@ static __weak UIView *sg_passBar;
      SGRTabItemPass *pass = [NSMapTable strongToStrongObjectsMapTable];
      SGRComposeTabBar(bar, pass);
      sg_passBar = outer;
@@ -4232,7 +4535,7 @@ index c208d1f0..c7a51382 100644
      syncBar(bar, pass);
  }
  %end
-@@ -1919,7 +1852,6 @@ static void itemDidLayOut(UIView *item) {
+@@ -1919,7 +1888,6 @@ static void itemDidLayOut(UIView *item) {
      if (bar == sg_passBar) return;
      SGRTabItemPass *pass = [NSMapTable strongToStrongObjectsMapTable];
      SGRComposeTabBar(bar, pass);
@@ -4241,7 +4544,7 @@ index c208d1f0..c7a51382 100644
  }
  
 diff --git a/tweak/Sources/Redesigned/Navbar/TabBarLegacy.x b/tweak/Sources/Redesigned/Navbar/TabBarLegacy.x
-index 7374e47d..ad11ec4e 100644
+index 7374e47d..9e9ef219 100644
 --- a/tweak/Sources/Redesigned/Navbar/TabBarLegacy.x
 +++ b/tweak/Sources/Redesigned/Navbar/TabBarLegacy.x
 @@ -7,6 +7,7 @@
@@ -4252,7 +4555,81 @@ index 7374e47d..ad11ec4e 100644
  #import <UIKit/UIGestureRecognizerSubclass.h>
  
  @class SGRLegacyTabButton;
-@@ -288,6 +289,9 @@
+@@ -169,9 +170,14 @@
+     }
+     [self placeLens:pick];
+ }
++- (void)stopPane {
++    UIView *pane = self.subviews.firstObject;
++    [pane.layer removeAllAnimations];
++    SGForEachView(pane, ^(UIView *view) { [view.layer removeAllAnimations]; });
++}
+ - (void)finishRoll {
+     ++_generation;
+-    [self.subviews.firstObject.layer removeAnimationForKey:@"roll"];
++    [self stopPane];
+     [_roll removeFromSuperview];
+     _roll = nil;
+     _ink = nil;
+@@ -227,8 +233,7 @@
+     UIView *pane = self.subviews.firstObject;
+     CGFloat from = CGRectGetMidX(previous)-target.origin.x;
+     CAKeyframeAnimation *slide = [CAKeyframeAnimation animationWithKeyPath:@"position.x"];
+-    slide.values = @[@(from), @(from+(shrinking ? shift : -shift)), @(CGRectGetMidX(self.bounds))];
+-    slide.keyTimes = @[@0,@.25,@1];
++    slide.values = @[@(from), @(CGRectGetMidX(self.bounds))];
+     CABasicAnimation *width = [CABasicAnimation animationWithKeyPath:@"bounds.size.width"];
+     width.fromValue = @(previous.size.width);
+     width.toValue = @(target.size.width);
+@@ -237,7 +242,18 @@
+     slide.duration = width.duration = roll.duration;
+     roll.animations = @[slide,width];
+     roll.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+-    [pane.layer addAnimation:roll forKey:@"roll"];
++    // The pane's own views (the blur, its film) go with its frame. Its layer alone moved a wide outline over a blur already
++    // as small as the circle, whose straight edge showed inside it.
++    CGRect rest = pane.frame;
++    [self stopPane];
++    [UIView performWithoutAnimation:^{
++        pane.frame = CGRectMake(CGRectGetMinX(previous)-target.origin.x,rest.origin.y,previous.size.width,rest.size.height);
++        [pane layoutIfNeeded];
++    }];
++    [UIView animateWithDuration:roll.duration delay:0 options:UIViewAnimationOptionCurveEaseOut|UIViewAnimationOptionAllowUserInteraction animations:^{
++        pane.frame = rest;
++        [pane layoutIfNeeded];
++    } completion:nil];
+     for (NSUInteger i=0; i<sources.count; i++) {
+         UIButton *button = (id)_white.subviews[i];
+         [button layoutIfNeeded];
+@@ -258,18 +274,25 @@
+     clip.layer.cornerRadius = previous.size.height/2;
+     _roll.maskView = clip;
+     CAKeyframeAnimation *clipSlide = [slide copy];
+-    clipSlide.values = @[@(CGRectGetMidX(previous)),@(CGRectGetMidX(previous)+(shrinking ? shift : -shift)),@(CGRectGetMidX(target))];
++    clipSlide.values = @[@(CGRectGetMidX(previous)),@(CGRectGetMidX(target))];
+     CAAnimationGroup *clipRoll = [roll copy];
+     clipRoll.animations = @[clipSlide,width];
+     [clip.layer addAnimation:clipRoll forKey:@"roll"];
+     NSUInteger generation = _generation;
++    // The tabs that leave are gone before the mini player stands where they were.
++    [UIView animateWithDuration:roll.duration*.35 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{
++        for (UIView *source in self->_ink) {
++            SGRRollInk *ink = [self->_ink objectForKey:source];
++            if ([sources indexOfObjectIdenticalTo:source] == NSNotFound) ink.glyph.alpha = ink.name.alpha = 0;
++        }
++    } completion:nil];
+     [UIView animateWithDuration:roll.duration delay:0 options:UIViewAnimationOptionCurveEaseOut|UIViewAnimationOptionAllowUserInteraction animations:^{
+         for (UIView *source in self->_ink) {
+             SGRRollInk *ink = [self->_ink objectForKey:source];
+             NSUInteger i = [sources indexOfObjectIdenticalTo:source];
+             if (i == NSNotFound) {
+                 ink.glyph.center = CGPointMake(ink.glyph.center.x+shift,ink.glyph.center.y);
+-                ink.glyph.alpha = ink.name.alpha = 0;
++                ink.name.center = CGPointMake(ink.name.center.x+shift,ink.name.center.y);
+                 continue;
+             }
+             UIButton *button = (id)self->_white.subviews[i];
+@@ -288,6 +311,9 @@
      CGFloat available = bar.bounds.size.width;
      BOOL circle = count == 1 && available <= SGRBarApartItemWidthPt+2*SGRBarPlatterInsetPt;
      CGFloat width = circle ? MIN(available,SGRBarApartItemWidthPt) : SGRTabPlatterWidth(available,0,count);
@@ -4297,7 +4674,7 @@ index 9a457050..92586ccb 100644
 +// Whether the card is on screen with a track on it: the tab bar only minimizes to make room for it (TabBar.x).
 +BOOL SGRNowPlayingBarShown(void);
 diff --git a/tweak/Sources/Redesigned/NowPlayingBar/NowPlayingBar.x b/tweak/Sources/Redesigned/NowPlayingBar/NowPlayingBar.x
-index bf513f3a..0cd7b084 100644
+index bf513f3a..498a5b1d 100644
 --- a/tweak/Sources/Redesigned/NowPlayingBar/NowPlayingBar.x
 +++ b/tweak/Sources/Redesigned/NowPlayingBar/NowPlayingBar.x
 @@ -27,6 +27,7 @@
@@ -4425,7 +4802,27 @@ index bf513f3a..0cd7b084 100644
          if (!edgesTo(bar, row, origin) && !(sg_capsule && bar.superview == view && widenCapsule(bar, layout.row))) restoreEdges(bar);
          if (bar) placeTexts(bar);
          return;
-@@ -1915,6 +1941,7 @@ static void styleNowPlayingBar(UIViewController *container) {
+@@ -1869,6 +1895,19 @@ BOOL SGRBarInSheet(UIView *view) {
+     return NO;
+ }
+ 
++// "Similar to the album you chose" and its like float over the card with nothing under them. A view for them alone, with
++// no picture and no button in it, goes; a Jam's strip and an ad's have theirs.
++static void hideNotes(UIView *host, CGRect card, UIView *strip) {
++    SGForEachView(host, ^(UIView *view) {
++        if (view == strip || [view isDescendantOfView:strip] || view.alpha == 0) return;
++        BOOL note = [view isKindOfClass:UILabel.class];
++        if (!note && SGClassNamed(view.class, @"NowPlaying_BarImpl14AttachmentView"))
++            note = !SGFirstView(view, ^BOOL(UIView *v) { return [v isKindOfClass:UIImageView.class] || [v isKindOfClass:UIControl.class]; });
++        if (!note || view.bounds.size.height < 1) return;
++        if (CGRectGetMaxY(SGFrameIn(view, host)) <= CGRectGetMinY(card) + 4) view.alpha = 0;
++    });
++}
++
+ static void styleNowPlayingBar(UIViewController *container) {
+     if (container.isViewLoaded && SGRBarInSheet(container.view)) {
+         UIView *pane = objc_getAssociatedObject(container.view, &kGlassKey);
+@@ -1915,6 +1954,7 @@ static void styleNowPlayingBar(UIViewController *container) {
          sg_capsule = capsule;
          SGLog(@"now playing bar: %@", capsule ? @"the iPad capsule" : @"the card");
      }
@@ -4433,7 +4830,7 @@ index bf513f3a..0cd7b084 100644
      SGRBarButtons layout = buttonRow(bar);
      if (SGRThemeStyle && SGRBarStyle() == UIUserInterfaceStyleLight)
          SGRThemePlayerButton(layout.play, SGRBarTextInk(NO));
-@@ -1941,21 +1968,29 @@ static void styleNowPlayingBar(UIViewController *container) {
+@@ -1941,21 +1981,29 @@ static void styleNowPlayingBar(UIViewController *container) {
  
      BOOL legacy = SGBelowiOS26();
      BOOL compact = legacy && !capsule && sg_inline;
@@ -4467,7 +4864,7 @@ index bf513f3a..0cd7b084 100644
      }
      Class pagerClass = NSClassFromString(@"_TtC18NowPlaying_BarImpl25InformationCollectionView");
      UIScrollView *pager = (id)SGFirstView(card, ^BOOL(UIView *v) { return [v isKindOfClass:pagerClass]; });
-@@ -1968,7 +2003,7 @@ static void styleNowPlayingBar(UIViewController *container) {
+@@ -1968,11 +2016,12 @@ static void styleNowPlayingBar(UIViewController *container) {
      glass.frame = frame;
      placeListeningBanner();
      SGShapeGlass(glass, radius, roundCard);
@@ -4476,7 +4873,12 @@ index bf513f3a..0cd7b084 100644
      [sg_durationFollower follow:duration glass:glass];
      SGRDarkenLegacyBarGlass(glass);
      sg_glassRadius = radius;
-@@ -2012,7 +2047,8 @@ static void styleNowPlayingBar(UIViewController *container) {
+     refreshMiniTint();
++    if (SGRAppleMusic() && !compact) hideNotes(container.view, frame, strip);
+     placeStripGlass(container.view, strip, frame, stripAbove);
+     watchCard(container.view, frame, radius);
+ 
+@@ -2012,7 +2061,8 @@ static void styleNowPlayingBar(UIViewController *container) {
  %group SGRBarTouchHooks
  %hook SGRBarTouchView
  - (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
@@ -4735,10 +5137,10 @@ index 00000000..d58205a6
 +void SGRAccountList(UICollectionView *list);
 diff --git a/tweak/Sources/Redesigned/Pages/AccountSheet.x b/tweak/Sources/Redesigned/Pages/AccountSheet.x
 new file mode 100644
-index 00000000..32ff65ac
+index 00000000..c66de2af
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Pages/AccountSheet.x
-@@ -0,0 +1,674 @@
+@@ -0,0 +1,685 @@
 +// Spotify presents its side drawer over the app: a hosting controller whose container (SideDrawer_ECMKit.
 +// SideDrawerContainer, id=SideDrawerView) is most of a phone wide and holds the list's controller
 +// (SideDrawer_ListPageImpl.ListViewController), its view the profile over SideDrawerListCollectionView. The controllers,
@@ -5065,6 +5467,17 @@ index 00000000..32ff65ac
 +    // In the sheet the ground under it is the page's color, with the song's over it.
 +    UIColor *fill = bar ? UIColor.clearColor : SGRGroupPage();
 +    if (![root.backgroundColor isEqual:fill]) root.backgroundColor = fill;
++    // The views the list stands in, and the list, are painted too: a slab as high as the page, its edges in sight.
++    if (bar) {
++        CGSize page = root.bounds.size;
++        SGForEachView(root, ^(UIView *view) {
++            CGSize size = view.bounds.size;
++            if (view == root || size.width < page.width * 0.8 || size.height < page.height * 0.5) return;
++            if ([view isKindOfClass:UICollectionViewCell.class]) return;
++            if ([view isKindOfClass:UIVisualEffectView.class]) view.hidden = YES;
++            else if (SGIsVisibleColor(view.layer.backgroundColor)) view.backgroundColor = UIColor.clearColor;
++        });
++    }
 +
 +    // What Spotify shows over the list: the picture, the name and the line under it.
 +    UIView *list = SGFirstView(root, ^BOOL(UIView *view) { return SGClassNamed(view.class, @"SideDrawerListCollectionView"); });
@@ -6217,10 +6630,10 @@ index 00000000..52dfccb0
 +}
 diff --git a/tweak/Sources/Redesigned/Pages/SettingsGroups.x b/tweak/Sources/Redesigned/Pages/SettingsGroups.x
 new file mode 100644
-index 00000000..5ec5359a
+index 00000000..cfa357d1
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Pages/SettingsGroups.x
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,124 @@
 +// The Apple Music look on Spotify's settings pages: their rows on rounded cards, as iOS's Settings and the Music app's
 +// account page have them. Element_List cells 402x56 with a 24pt icon at x 12 and the text at x 48 (App/ModSettings.x has
 +// the tree): the list stands in from the page's sides, so the icons and the text keep their places on the cards.
@@ -6249,15 +6662,63 @@ index 00000000..5ec5359a
 +                [view isKindOfClass:SGClassOnce(objc_lookUpClass("SPTEncoreIconView"))]) &&
 +            view.bounds.size.width >= 8 && SGShownUnder(view, content);
 +    }) != nil;
-+    return drawn ? SGRGroupRow : SGRGroupNone;
++    // A choice not taken has no check, so nothing but words: its words are set as the taken one's are.
++    static NSString *rowFont;
++    UIFont *font = labels.firstObject.font;
++    NSString *set = [NSString stringWithFormat:@"%@ %.1f", font.fontName, font.pointSize];
++    if (drawn) rowFont = set;
++    return drawn || (labels.count <= 2 && height <= 90 && [set isEqual:rowFont]) ? SGRGroupRow : SGRGroupNone;
 +}
 +
 +// The list's class is private to its file, so it is known once a page of it has laid out.
 +static Class sg_listClass;
-+static char kGroupedKey;
++static char kGroupedKey, kLooksKey, kShadeKey;
 +
 +static void groupList(UICollectionView *list) {
 +    SGRGroupList(list, SGRGroupSettingsCard(), 0, kTextLeading, ^SGRGroupKind(UICollectionViewCell *cell) { return settingsKind(cell); });
++}
++
++// The rows get their icons a moment after the list has laid out, with no other pass of it until a finger moves it.
++static void lookAgain(UICollectionView *list) {
++    if (objc_getAssociatedObject(list, &kLooksKey)) return;
++    objc_setAssociatedObject(list, &kLooksKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++    __weak UICollectionView *weakList = list;
++    for (NSNumber *wait in @[@0.05, @0.2, @0.5, @1.2, @2.5]) {
++        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
++            UICollectionView *again = weakList;
++            if (!again) return;
++            if (wait.doubleValue > 2) objc_setAssociatedObject(again, &kLooksKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++            if (again.window) groupList(again);
++        });
++    }
++}
++
++@interface SGRSettingsShade : UIView
++@end
++@implementation SGRSettingsShade
+++ (Class)layerClass { return CAGradientLayer.class; }
++@end
++
++// What scrolls under the title and the buttons goes into the dark first.
++static void shadeTop(UICollectionView *list) {
++    UIView *root = list.superview;
++    if (!root) return;
++    SGRSettingsShade *shade = objc_getAssociatedObject(root, &kShadeKey);
++    if (!shade) {
++        shade = [SGRSettingsShade new];
++        shade.userInteractionEnabled = NO;
++        shade.accessibilityElementsHidden = YES;
++        CAGradientLayer *layer = (CAGradientLayer *)shade.layer;
++        layer.colors = @[(id)UIColor.blackColor.CGColor, (id)[UIColor colorWithWhite:0 alpha:0.94].CGColor, (id)[UIColor colorWithWhite:0 alpha:0].CGColor];
++        layer.locations = @[@0, @0.76, @1];
++        objc_setAssociatedObject(root, &kShadeKey, shade, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++    }
++    if (shade.superview != root) [root insertSubview:shade aboveSubview:list];
++    CGFloat height = root.safeAreaInsets.top;
++    CGRect frame = CGRectMake(0, 0, root.bounds.size.width, height > 0 ? height + 20 : 0);
++    if (!CGRectEqualToRect(shade.frame, frame)) shade.frame = frame;
++    CGFloat alpha = MAX(0, MIN(1, (list.contentOffset.y + list.adjustedContentInset.top) / 12));
++    if (shade.alpha != alpha) shade.alpha = alpha;
 +}
 +
 +static void groupPage(UIViewController *page) {
@@ -6273,6 +6734,8 @@ index 00000000..5ec5359a
 +        sg_listClass = object_getClass(view);
 +        objc_setAssociatedObject(view, &kGroupedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 +        groupList((UICollectionView *)view);
++        lookAgain((UICollectionView *)view);
++        shadeTop((UICollectionView *)view);
 +    }
 +}
 +
@@ -6282,6 +6745,8 @@ index 00000000..5ec5359a
 +    %orig;
 +    if (!sg_listClass || object_getClass(self) != sg_listClass || !objc_getAssociatedObject(self, &kGroupedKey)) return;
 +    groupList(self);
++    lookAgain(self);
++    shadeTop(self);
 +}
 +%end
 +
@@ -6331,7 +6796,7 @@ index 00000000..75c0272f
 +@end
 diff --git a/tweak/Sources/Redesigned/Pages/SongWash.x b/tweak/Sources/Redesigned/Pages/SongWash.x
 new file mode 100644
-index 00000000..adc4966c
+index 00000000..caaf9e19
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Pages/SongWash.x
 @@ -0,0 +1,179 @@
@@ -6396,13 +6861,13 @@ index 00000000..adc4966c
 +    BOOL shown = sg_colors.count >= 5 && !SGRIncreaseContrast();
 +    NSArray *colors;
 +    if (!shown) colors = @[light(NSNotFound, 0), light(NSNotFound, 0), light(NSNotFound, 0), light(NSNotFound, 0)];
-+    else if (_foot) colors = @[light(NSNotFound, 0), light(4, 0.12), light(3, 0.28), light(2, 0.42)];
-+    else colors = @[light(0, 0.62), light(1, 0.42), light(4, 0.16), light(NSNotFound, 0)];
++    else if (_foot) colors = @[light(NSNotFound, 0), light(4, 0.07), light(3, 0.13), light(2, 0.18)];
++    else colors = @[light(0, 0.32), light(1, 0.21), light(4, 0.09), light(NSNotFound, 0)];
 +    NSDictionary<NSString *, id> *values = @{
 +        @"colors": colors,
 +        @"locations": _foot ? @[@0, @0.35, @0.7, @1] : @[@0, @0.28, @0.58, @0.86],
-+        @"startPoint": [NSValue valueWithCGPoint:_foot ? CGPointMake(0.3, 0.42) : CGPointMake(0.08, 0)],
-+        @"endPoint": [NSValue valueWithCGPoint:_foot ? CGPointMake(0.7, 1) : CGPointMake(0.92, 1)],
++        @"startPoint": [NSValue valueWithCGPoint:_foot ? CGPointMake(0.5, 0.4) : CGPointMake(0.3, 0)],
++        @"endPoint": [NSValue valueWithCGPoint:_foot ? CGPointMake(0.5, 1) : CGPointMake(0.7, 1)],
 +    };
 +    for (NSString *key in values) {
 +        if (animated && layer.superlayer) {
@@ -6781,10 +7246,18 @@ index 5646c16a..b7bdf70a 100644
      static NSUInteger lookedAgain;   // a Connect with no glyph at all is left alone after this many
      if (glyph) lookedAgain = 0;
 diff --git a/tweak/Sources/Redesigned/Player/PlayerLyrics.x b/tweak/Sources/Redesigned/Player/PlayerLyrics.x
-index 2f0f12b9..b76914c9 100644
+index 2f0f12b9..f881ca71 100644
 --- a/tweak/Sources/Redesigned/Player/PlayerLyrics.x
 +++ b/tweak/Sources/Redesigned/Player/PlayerLyrics.x
-@@ -576,6 +576,12 @@ static SGRLyricsLayout layoutIn(UIView *host, BOOL wide) {
+@@ -33,6 +33,7 @@
+ #import <objc/message.h>
+ #import <UIKit/UIGestureRecognizerSubclass.h>
+ #import "Core/SGCore.h"
++#import "Redesigned/Kit/SGRAppleMusic.h"
+ #import "Shared/AnimatedArtwork/SGAlbumCovers.h"
+ #import "Shared/LyricsSources/LyricsSources.h"
+ #import "Redesigned/Kit/SGRKit.h"
+@@ -576,6 +577,12 @@ static SGRLyricsLayout layoutIn(UIView *host, BOOL wide) {
      UIView *info = sg_info.viewIfLoaded, *duration = sg_duration.viewIfLoaded, *title = sg_titleElement;
      if (!host || host.bounds.size.height < kLivingHeight || !info || !duration) return l;
      CGRect area = SGRPlayerArtworkAreaIn(host), cover = SGRPlayerCoverFrameIn(host);
@@ -6797,7 +7270,16 @@ index 2f0f12b9..b76914c9 100644
      if (CGRectIsNull(area) || CGRectIsNull(cover)) return l;
      UIView *header = sg_header.viewIfLoaded;
      CGFloat contentTop = CGRectGetMinY(area);
-@@ -699,17 +705,24 @@ static void settleRide(void) {
+@@ -628,7 +635,7 @@ static SGRLyricsLayout layoutIn(UIView *host, BOOL wide) {
+     // Beside the thumbnail when the title can be moved clear of it, under it when it cannot be found.
+     CGFloat top = title ? CGRectGetMidY(l.thumb) - row.size.height / 2 : CGRectGetMaxY(l.thumb) + SGRGrid;
+     l.lift = top - CGRectGetMinY(row);
+-    l.shift = title ? (rtl ? -1 : 1) * (kThumbSide + kThumbGap) : 0;
++    l.shift = title && !SGRAppleMusic() ? (rtl ? -1 : 1) * (kThumbSide + kThumbGap) : 0;
+     // The Music app's content (its lyrics, its queue) starts at the collapsed artwork's bottom. The lines fade
+     // in under it on their own (SGRKaraokeView's edge fade); the queue's toggles stand kQueueTop under it.
+     CGFloat lines = MAX(CGRectGetMaxY(l.thumb), top + row.size.height) + (sg_queuePage ? kQueueTop : 0);
+@@ -699,17 +706,24 @@ static void settleRide(void) {
  }
  
  static void placeTitleRow(SGRLyricsLayout l) {
@@ -6826,7 +7308,18 @@ index 2f0f12b9..b76914c9 100644
      if (!title) return;
      CGAffineTransform slide = CGAffineTransformMakeTranslation(round(shift), 0);
      if (!CGAffineTransformEqualToTransform(title.transform, slide)) title.transform = slide;
-@@ -1088,7 +1101,7 @@ static void setAlone(BOOL alone, BOOL animated) {
+@@ -786,6 +800,10 @@ static CGFloat pageRideAlpha(SGRLyricsLayout l) {
+     return MAX(0, MIN(1, 1 - (-shift - room) / kQueueRideFade));
+ }
+ 
++// The Apple Music look has the song's name alone at the page's top: the cover fades out on its way there, and fades in
++// again on its way back to the player.
++static CGFloat thumbAlpha(CGFloat alpha) { return SGRAppleMusic() && !sg_wide ? 0 : alpha; }
++
+ // The starting bounds already include the sleeve's paused shrink, but the layer radius doesn't.
+ static CGFloat thumbRadius(SGRLyricsLayout l, BOOL open) {
+     if (!open) return SGRRadiusArtwork * SGRPlayerCoverScale();
+@@ -1088,7 +1106,7 @@ static void setAlone(BOOL alone, BOOL animated) {
      UIView *host = sg_host;
      // The two columns deliberately keep the cover and controls beside the lines, even while browsing.
      if (alone && sg_wide) return;
@@ -6835,7 +7328,7 @@ index 2f0f12b9..b76914c9 100644
      SGRLyricsLayout l = layoutIn(host, sg_wide);
      // Going alone needs somewhere to put the lines. Restoring the controls never waits for a measurement.
      if (alone && !l.ok) return;
-@@ -1170,7 +1183,11 @@ void SGRPlayerToggleLyrics(void) {
+@@ -1170,7 +1188,11 @@ void SGRPlayerToggleLyrics(void) {
          if (SGRPlayerLyricsAvailable()) switchPage(NO);
          return;
      }
@@ -6848,7 +7341,7 @@ index 2f0f12b9..b76914c9 100644
      if (!sg_open) sg_queuePage = NO;
      setOpen(!sg_open, YES);
  }
-@@ -1310,7 +1327,10 @@ static void replace(void) {
+@@ -1310,7 +1332,10 @@ static void replace(void) {
      }
      placeTitleRow(l);
      fadeFloating(sg_open);
@@ -6860,7 +7353,7 @@ index 2f0f12b9..b76914c9 100644
      SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(host, &kOverlayKey);
      if (!overlay.superview) return;
      if (overlay.superview == host && host.subviews.lastObject != overlay) [host bringSubviewToFront:overlay];
-@@ -1339,6 +1359,14 @@ static void replace(void) {
+@@ -1339,6 +1364,14 @@ static void replace(void) {
  
  #pragma mark - the units
  
@@ -6875,7 +7368,7 @@ index 2f0f12b9..b76914c9 100644
  %hook _TtC19NowPlaying_ViewImpl24NowPlayingViewController
  - (void)viewWillAppear:(BOOL)animated {
      %orig;
-@@ -1352,9 +1380,7 @@ static void replace(void) {
+@@ -1352,9 +1385,7 @@ static void replace(void) {
      if (!host || host.bounds.size.height < kLivingHeight) return;
      sg_player = (UIViewController *)self;
      if (sg_host != host) {
@@ -6886,7 +7379,7 @@ index 2f0f12b9..b76914c9 100644
          [host addGestureRecognizer:[SGRPlayerTouchWatcher new]];
          SGRPlayerWake *wake = [SGRPlayerWake new];
          [host addGestureRecognizer:wake];
-@@ -1595,24 +1621,29 @@ static UIView *informationUnitLaidOut(UIViewController *unit) {
+@@ -1595,24 +1626,29 @@ static UIView *informationUnitLaidOut(UIViewController *unit) {
      // on, three times at most, by when the row has dropped the podcast's thumbnail (a pass at once still found it,
      // the title 60 pt in).
      static char kTitlePassesKey;
@@ -6931,7 +7424,7 @@ index 2f0f12b9..b76914c9 100644
          dispatch_once(&once, ^{ SGLog(@"redesign player: the title rides on %@ %@", NSStringFromClass(element.class), NSStringFromCGRect(element.frame)); });
      }
 diff --git a/tweak/Sources/Redesigned/Player/PlayerLyricsStage.inc b/tweak/Sources/Redesigned/Player/PlayerLyricsStage.inc
-index 2ca7c2ef..32453c32 100644
+index 2ca7c2ef..415ff53d 100644
 --- a/tweak/Sources/Redesigned/Player/PlayerLyricsStage.inc
 +++ b/tweak/Sources/Redesigned/Player/PlayerLyricsStage.inc
 @@ -156,6 +156,17 @@ static void turnStage(SGRStageTurn t) {
@@ -6952,20 +7445,25 @@ index 2ca7c2ef..32453c32 100644
  static void ridePage(void) {
      SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(sg_host, &kOverlayKey);
      SGRLyricsLayout l = sg_pageLayout;
-@@ -166,6 +177,7 @@ static void ridePage(void) {
+@@ -164,8 +175,9 @@ static void ridePage(void) {
+     overlay.thumb.transform = pageThumbTransform(l);
+     placeTitleRow(l);
      CGFloat alpha = pageRideAlpha(l);
-     if (overlay.thumb.alpha != alpha) overlay.thumb.alpha = alpha;
+-    if (overlay.thumb.alpha != alpha) overlay.thumb.alpha = alpha;
++    if (overlay.thumb.alpha != thumbAlpha(alpha)) overlay.thumb.alpha = thumbAlpha(alpha);
      UIView *info = sg_info.viewIfLoaded;
 +    carryInfo(info);
      if (info && info.alpha != alpha) info.alpha = alpha;
  }
  
-@@ -186,8 +198,7 @@ static void stopRiding(void) {
+@@ -185,9 +197,8 @@ static void stopRiding(void) {
+     sg_pageShift = 0;
      sg_heldShift = NAN;
      SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(sg_host, &kOverlayKey);
-     if (overlay.thumb.alpha < 1 && !sg_alone) overlay.thumb.alpha = 1;
+-    if (overlay.thumb.alpha < 1 && !sg_alone) overlay.thumb.alpha = 1;
 -    UIView *info = sg_info.viewIfLoaded;
 -    if (info && info.alpha < 1 && !sg_alone) info.alpha = 1;
++    if (overlay.thumb.alpha < 1 && !sg_alone) overlay.thumb.alpha = thumbAlpha(1);
 +    carryInfo(nil);
  }
  
@@ -6978,18 +7476,19 @@ index 2ca7c2ef..32453c32 100644
          NSArray<UIView *> *carried = info ? @[overlay.thumb, info] : @[overlay.thumb];
          void (^pose)(void) = ^{
              overlay.thumb.transform = pageThumbTransform(l);
-@@ -252,7 +264,9 @@ static void switchPage(BOOL queue) {
+@@ -252,7 +264,10 @@ static void switchPage(BOOL queue) {
          };
          turn.arrive = ^{
              CGFloat alpha = sg_queuePage ? pageRideAlpha(l) : 1;
 -            for (UIView *view in carried) view.alpha = alpha;
 +            UIView *current = sg_info.viewIfLoaded;
 +            carryInfo(sg_queuePage ? current : nil);
-+            overlay.thumb.alpha = current.alpha = alpha;
++            current.alpha = alpha;
++            overlay.thumb.alpha = thumbAlpha(alpha);
          };
      }
      fillStage(overlay, queue, l, turn);
-@@ -267,6 +281,7 @@ static void switchPage(BOOL queue) {
+@@ -267,6 +282,7 @@ static void switchPage(BOOL queue) {
  }
  
  static void finishClose(UIView *host, SGRPlayerLyricsOverlay *overlay) {
@@ -6997,7 +7496,7 @@ index 2ca7c2ef..32453c32 100644
      replaceCoverList(NO);
      clearStage(overlay.stage);
      [overlay.thumb.layer removeAllAnimations];
-@@ -279,6 +294,28 @@ static void finishClose(UIView *host, SGRPlayerLyricsOverlay *overlay) {
+@@ -279,6 +295,28 @@ static void finishClose(UIView *host, SGRPlayerLyricsOverlay *overlay) {
      [host setNeedsLayout];
  }
  
@@ -7026,7 +7525,7 @@ index 2ca7c2ef..32453c32 100644
  static void setOpen(BOOL open, BOOL animated) {
      UIView *host = sg_host;
      if (open == sg_open) return;
-@@ -287,6 +324,10 @@ static void setOpen(BOOL open, BOOL animated) {
+@@ -287,6 +325,10 @@ static void setOpen(BOOL open, BOOL animated) {
          return;
      }
      SGRLyricsLayout l = layoutIn(host, sg_wide);
@@ -7037,7 +7536,7 @@ index 2ca7c2ef..32453c32 100644
      if (open && !l.ok) {
          SGLog(@"redesign player: the lyrics have nowhere to go (stage %.0fx%.0f, lift %.0f)", l.stage.size.width, l.stage.size.height, l.lift);
          return;
-@@ -307,17 +348,6 @@ static void setOpen(BOOL open, BOOL animated) {
+@@ -307,17 +349,6 @@ static void setOpen(BOOL open, BOOL animated) {
      if (!open) {
          [sg_rest invalidate];
          sg_rest = nil;
@@ -7055,6 +7554,24 @@ index 2ca7c2ef..32453c32 100644
      }
  
      SGRPlayerLyricsOverlay *overlay = overlayIn(host);
+@@ -330,7 +361,7 @@ static void setOpen(BOOL open, BOOL animated) {
+     if (!reversing) {
+         overlay.thumb.transform = open && !fades ? CGAffineTransformIdentity
+                                 : CGAffineTransformConcat(away, CGAffineTransformMakeTranslation(0, open ? 0 : -riding));
+-        overlay.thumb.alpha = open && fades ? 0 : 1;
++        overlay.thumb.alpha = open ? (fades ? 0 : 1) : thumbAlpha(1);
+         overlay.cover.layer.cornerRadius = thumbRadius(l, fades || !open);
+     }
+     // Under Reduce Motion the lines only fade, without growing.
+@@ -361,7 +392,7 @@ static void setOpen(BOOL open, BOOL animated) {
+     };
+     void (^fade)(void) = ^{
+         sg_preparingFade = NO;
+-        overlay.thumb.alpha = !open && fades ? 0 : 1;
++        overlay.thumb.alpha = open ? thumbAlpha(1) : fades ? 0 : 1;
+         fadeFloating(open);
+     };
+     void (^show)(void) = ^{
 diff --git a/tweak/Sources/Redesigned/Player/PlayerMorph.x b/tweak/Sources/Redesigned/Player/PlayerMorph.x
 index 05154fd5..f0e5185d 100644
 --- a/tweak/Sources/Redesigned/Player/PlayerMorph.x
@@ -7310,11 +7827,64 @@ index e447be95..253837b0 100644
  }
  
  - (BOOL)canPreventGestureRecognizer:(UIGestureRecognizer *)other { return NO; }
+diff --git a/tweak/Sources/Redesigned/Player/PlayerTitle.x b/tweak/Sources/Redesigned/Player/PlayerTitle.x
+index b4924656..567cf04b 100644
+--- a/tweak/Sources/Redesigned/Player/PlayerTitle.x
++++ b/tweak/Sources/Redesigned/Player/PlayerTitle.x
+@@ -33,6 +33,7 @@
+ #import <objc/runtime.h>
+ #import <objc/message.h>
+ #import "Core/SGCore.h"
++#import "Redesigned/Kit/SGRAppleMusic.h"
+ #import "Redesigned/Kit/SGRKit.h"
+ #import "Redesigned/Kit/SGRRefinements.h"
+ #import "Settings/SGPageStyle.h"
+@@ -1028,6 +1029,8 @@ static void placeRowNow(void) {
+     if (shown) placeMark(mark, titleView, title);
+     if (badges && artistView.superview == container) {
+         BOOL others = NO;
++        // Spotify's own marks for how a song came up (a blue square with sparkles) have no place before the artist.
++        if (SGRAppleMusic()) for (UIView *badge in badges.arrangedSubviews) if (badge.alpha != 0) badge.alpha = 0;
+         for (UIView *badge in badges.arrangedSubviews) others |= !badge.hidden && badge.alpha > 0.01;
+         BOOL rtl = container.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+         CGRect from = untransformed(artistView), to = untransformed(titleView);
+diff --git a/tweak/Sources/Redesigned/Playlist/PlaylistBar.x b/tweak/Sources/Redesigned/Playlist/PlaylistBar.x
+index 29363477..7be21ace 100644
+--- a/tweak/Sources/Redesigned/Playlist/PlaylistBar.x
++++ b/tweak/Sources/Redesigned/Playlist/PlaylistBar.x
+@@ -24,6 +24,11 @@ static void dressBar(UIView *bar) {
+         UILabel *text = (id)SGRChildOfClass(v, UILabel.class);
+         if (!text.text.length || CGRectIsEmpty(v.bounds)) continue;
+         if (page) SGRLayoutPinnedTitle(page, v, text);
++        if (text.superview == v) {
++            if (text.textAlignment != NSTextAlignmentCenter) text.textAlignment = NSTextAlignmentCenter;
++            CGRect line = CGRectMake(0, text.frame.origin.y, v.bounds.size.width, text.frame.size.height);
++            if (!CGRectEqualToRect(text.frame, line)) text.frame = line;
++        }
+         CGFloat side = SGRGlassCircleSize;
+         CGFloat width = MIN(v.bounds.size.width, ceil([text sizeThatFits:CGSizeMake(CGFLOAT_MAX, side)].width) + 24);
+         if (width > 0) SGRGlassCapsuleInside(v, &title, CGSizeMake(width, side), NO);
 diff --git a/tweak/Sources/Redesigned/Playlist/PlaylistHeader.x b/tweak/Sources/Redesigned/Playlist/PlaylistHeader.x
-index 342401d9..23d3b5b0 100644
+index 342401d9..4bc9c8e9 100644
 --- a/tweak/Sources/Redesigned/Playlist/PlaylistHeader.x
 +++ b/tweak/Sources/Redesigned/Playlist/PlaylistHeader.x
-@@ -1123,7 +1123,7 @@ static SGRPlaylistHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIVie
+@@ -29,6 +29,7 @@
+ // (the creator, and the length line, already in the app's language). Its buttons draw Spotify's glyphs and
+ // fire Spotify's own concealed controls, so every action, state and language stays Spotify's.
+ #import "Core/SGCore.h"
++#import "Redesigned/Kit/SGRAppleMusic.h"
+ #import "Redesigned/Kit/SGRKit.h"
+ #import "Shared/ContextMenu/MenuLayout.h"
+ #import "Redesigned/ContextMenu/PageURI.h"
+@@ -957,6 +958,7 @@ static void concealHeaderPlay(UIView *play) {
+ static BOOL sg_creatorLine, sg_creatorPicture, sg_description;
+ static void showPlaylist(SGRPlaylistHeaderInfo *info, UIView *block, UIView *root, id model, BOOL artistPage, BOOL liked) {
+     info.playlistCard = !artistPage && !liked;
++    info.likedShuffle = liked && SGRAppleMusic();
+     NSString *title = modelString(model, @"playlistName") ?: (artistPage ? artistTitle(block) : firstText(block, nil, 2));
+     BOOL line = artistPage || sg_creatorLine;
+     NSString *name = line && !liked ? creatorIn(block) : nil, *length = line ? lengthIn(block) : nil;
+@@ -1123,7 +1125,7 @@ static SGRPlaylistHeaderInfo *applyInfo(UIView *block, UIView *headerRoot, UIVie
      CGSize size = box.bounds.size;
      BOOL flat = SGFlag(SGRKeyFlatHeaderButtons, NO);
      if (!flat && (size.width < 1 || size.height < 1)) return;
@@ -7323,6 +7893,39 @@ index 342401d9..23d3b5b0 100644
      if (![box.backgroundColor isEqual:fill]) box.backgroundColor = fill;
      CGFloat radius = MIN(size.width, size.height) / 2;
      if (box.layer.cornerRadius != radius) box.layer.cornerRadius = radius;
+@@ -1176,6 +1178,24 @@ CGFloat SGRPlaylistRestingOffset(UIScrollView *list) {
+     return reserved - full;
+ }
+ 
++// Spotify opens a playlist scrolled past its find field. With no cover the header is so short that this takes the name
++// away too, so the Apple Music look opens it at the very top, once.
++static void showWhole(UIScrollView *scroll) {
++    static char key;
++    if (!scroll.window || scroll.bounds.size.height < 1 || objc_getAssociatedObject(scroll, &key)) return;
++    objc_setAssociatedObject(scroll, &key, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++    __weak UIScrollView *weakScroll = scroll;
++    for (NSNumber *wait in @[@0, @0.25, @0.7]) {
++        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
++            UIScrollView *list = weakScroll;
++            if (!list.window || list.isTracking || list.isDecelerating) return;
++            CGFloat top = -list.adjustedContentInset.top, off = list.contentOffset.y - top;
++            // Further down is a place the page was brought back to, or a finger's.
++            if (off > 0.5 && off < 120) [list setContentOffset:CGPointMake(list.contentOffset.x, top) animated:NO];
++        });
++    }
++}
++
+ static UIView *applyToolbar(UIView *headerRoot, UIScrollView *scroll) {
+     static char kFieldKey, kSortBoxKey, kFieldGlassKey, kSortGlassKey;
+     UIView *toolbar = SGRFindByIdentifier(headerRoot, @"Components.Header.UI.Toolbar.Content", &kToolbarKey);
+@@ -1398,6 +1418,7 @@ static void applyHeader(UIView *layout) {
+     CGSize resting = CGSizeMake(stacked.size.width, stackedHeight(info, block, rest, stacked.size.width));
+     CGFloat reach = [info stackedPlacementForSize:resting pinnedTop:info.pinnedTop].titleTop + SGRHeaderInfoTitleRise;
+     likedBackdrop(page, needsFallback);
++    if (SGRAppleMusic() && needsFallback && scroll) showWhole(scroll);
+     CGRect badge = CGRectZero;
+     if (needsFallback) {
+         // The native stack changes its bounds independently during collapse. Anchor to the title instead.
 diff --git a/tweak/Sources/Redesigned/Playlist/PlaylistMenu.x b/tweak/Sources/Redesigned/Playlist/PlaylistMenu.x
 index 81b55280..42cda688 100644
 --- a/tweak/Sources/Redesigned/Playlist/PlaylistMenu.x
@@ -7444,6 +8047,19 @@ index c8a7a241..5e28d63f 100644
      });
 +    if (SGBelowiOS26() && NSClassFromString(@"_TtC28EncoreConsumerMobile_BaseKit16HeaderBackButton")) %init(SGRBackReach);
  }
+diff --git a/tweak/Sources/Redesigned/Search/SearchActions.inc b/tweak/Sources/Redesigned/Search/SearchActions.inc
+index 2212176d..a06f4ff8 100644
+--- a/tweak/Sources/Redesigned/Search/SearchActions.inc
++++ b/tweak/Sources/Redesigned/Search/SearchActions.inc
+@@ -258,6 +258,8 @@ static void updateSave(UICollectionViewCell *cell, BOOL result) {
+     plate.bounds = CGRectMake(0, 0, side, side);
+     plate.center = CGPointMake(CGRectGetMidX(slot.bounds), CGRectGetMidY(slot.bounds));
+     plate.layer.cornerRadius = side / 2;
++    // The playlists' and albums' buttons in the same list have no plate.
++    plate.hidden = SGRAppleMusic();
+     plate.backgroundColor = SGRBackgroundCard(nil) ?: cardColor(SGRNeutralField());
+ }
+ 
 diff --git a/tweak/Sources/Redesigned/Search/SearchCards.x b/tweak/Sources/Redesigned/Search/SearchCards.x
 index f038ba2a..54970921 100644
 --- a/tweak/Sources/Redesigned/Search/SearchCards.x
@@ -7471,6 +8087,74 @@ index f038ba2a..54970921 100644
              parts.glass.effect = effect;
          }
      }
+diff --git a/tweak/Sources/Redesigned/Search/SearchHeader.x b/tweak/Sources/Redesigned/Search/SearchHeader.x
+index a8a2755e..66478d94 100644
+--- a/tweak/Sources/Redesigned/Search/SearchHeader.x
++++ b/tweak/Sources/Redesigned/Search/SearchHeader.x
+@@ -1,8 +1,20 @@
+ #import "Core/SGCore.h"
+ #import "Redesigned/Kit/SGRChips.h"
++#import "Redesigned/Kit/SGRGlass.h"
+ #import "Redesigned/Kit/SGRRestyle.h"
+ #import "Redesigned/Kit/SGRPass.h"
+ 
++// The button is as wide as its word: its capsule stands out past it at both ends.
++static void dressCancel(UIButton *button) {
++    static char key;
++    CGSize size = button.bounds.size;
++    if (size.width < 1 || size.height < 1) return;
++    button.backgroundColor = UIColor.clearColor;
++    button.clipsToBounds = NO;
++    CGFloat word = ceil([button.titleLabel sizeThatFits:CGSizeMake(CGFLOAT_MAX, size.height)].width);
++    SGRGlassCapsuleInside(button, &key, CGSizeMake(MAX(size.width, word + 18), MIN(size.height, 36)), YES);
++}
++
+ static void dressField(UIView *container) {
+     if (!container.window) return;
+     for (UIView *wrapper in container.subviews) {
+@@ -10,7 +22,7 @@ static void dressField(UIView *container) {
+             if (![fill isMemberOfClass:UIView.class] || fill.bounds.size.width < 100 || fill.layer.cornerRadius <= 0) continue;
+             SGRGlassFlatBox(fill, YES);
+             SGForEachView(wrapper, ^(UIView *other) {
+-                if (![other isDescendantOfView:fill] && [other isKindOfClass:UIButton.class]) SGRGlassFlatBox(other, YES);
++                if (![other isDescendantOfView:fill] && [other isKindOfClass:UIButton.class]) dressCancel((UIButton *)other);
+             });
+             return;
+         }
+diff --git a/tweak/Sources/Redesigned/Search/SearchRecents.x b/tweak/Sources/Redesigned/Search/SearchRecents.x
+index fbd7b741..b6e26b79 100644
+--- a/tweak/Sources/Redesigned/Search/SearchRecents.x
++++ b/tweak/Sources/Redesigned/Search/SearchRecents.x
+@@ -2,15 +2,26 @@
+ #import "Redesigned/Kit/SGRGlass.h"
+ #import "Redesigned/Kit/SGRPass.h"
+ 
++static char circleKey;
++
++static void styleRecentRow(UIView *row) {
++    if (![row.accessibilityIdentifier isEqual:@"Components.UI.RecentItemRowSearch"]) return;
++    static char clearKey;
++    UIView *button = SGFindIdentifier(row, @"Components.UI.ClearButton", &clearKey);
++    if (button) SGRGlassInside(button, &circleKey, 32);
++}
++
+ %ctor {
+     if (!SGRedesignedUI()) return;
+     if (!SGBelowiOS26()) return;
++    SGRPassView(NSClassFromString(@"_TtCE16Encore_LayoutKitO16EncoreFoundation6Encore7ListRow"), ^(UIView *row) {
++        styleRecentRow(row);
++    });
+     SGRPassView(NSClassFromString(@"_TtC19LegacyUI_ECMCoreKitP33_7AC6ABDB5A3E514EA5239D6986C3C90912EncoreButton"), ^(UIView *button) {
+-        if (!button.window || ![button.accessibilityIdentifier isEqual:@"Components.UI.ClearButton"]) return;
++        if (![button.accessibilityIdentifier isEqual:@"Components.UI.ClearButton"]) return;
+         for (UIView *row = button.superview; row; row = row.superview) {
+             if ([row.accessibilityIdentifier isEqual:@"Components.UI.RecentItemRowSearch"]) {
+-                static char key;
+-                SGRGlassInside(button, &key, 32);
++                SGRGlassInside(button, &circleKey, 32);
+                 break;
+             }
+         }
 diff --git a/tweak/Sources/Redesigned/Search/SearchResultColor.x b/tweak/Sources/Redesigned/Search/SearchResultColor.x
 index 01e7742c..34570b2c 100644
 --- a/tweak/Sources/Redesigned/Search/SearchResultColor.x
@@ -8273,8 +8957,20 @@ index a291105c..65ff832b 100644
  }
  
  %end
+diff --git a/tweak/Sources/Shared/Player/AudioQuality.h b/tweak/Sources/Shared/Player/AudioQuality.h
+index 4394fabb..6b79b41d 100644
+--- a/tweak/Sources/Shared/Player/AudioQuality.h
++++ b/tweak/Sources/Shared/Player/AudioQuality.h
+@@ -24,6 +24,7 @@
+ #define SGKeyPlayerAudioQuality @"spotifyglass.player.audioQuality"
+ // After the Player page's switch has stored the key: the open player follows.
+ void SGAudioQualitySettingChanged(void);
++NSUInteger SGAudioQualityPickerRevision(void);
+ 
+ typedef NS_ENUM(NSInteger, SGAudioQualityTransitionStatus) {
+     SGAudioQualityTransitionStatusNone,
 diff --git a/tweak/Sources/Shared/Player/AudioQuality.x b/tweak/Sources/Shared/Player/AudioQuality.x
-index 55263691..b269522c 100644
+index 55263691..5c002e79 100644
 --- a/tweak/Sources/Shared/Player/AudioQuality.x
 +++ b/tweak/Sources/Shared/Player/AudioQuality.x
 @@ -5,6 +5,24 @@
@@ -8311,10 +9007,16 @@ index 55263691..b269522c 100644
      if (on == sg_on) return;
      sg_on = on;
      update(SGPlayerState());
-@@ -282,9 +300,96 @@ void SGAudioQualitySetRedesignedGlass(UIVisualEffect *(*makeEffect)(void), BOOL
+@@ -281,10 +299,102 @@ void SGAudioQualitySetRedesignedGlass(UIVisualEffect *(*makeEffect)(void), BOOL
+ @end
  
  static __weak SGAudioQualityPanel *sg_panel;
- 
++static NSUInteger qualityRevision;
++
++NSUInteger SGAudioQualityPickerRevision(void) {
++    return qualityRevision;
++}
++
 +// One quality to pick: its name, its rate, and a check on the one that is set.
 +static const CGFloat kChoiceHeight = 46, kChoiceCorner = 23, kChoiceMargin = 16;
 +
@@ -8400,7 +9102,7 @@ index 55263691..b269522c 100644
 +    _line.frame = CGRectMake(kChoiceMargin, 0, MAX(0, width - 2 * kChoiceMargin), pixel);
 +}
 +@end
-+
+ 
  @implementation SGAudioQualityPanel {
      SGQualityShown _shown;
 -    UIStackView *_stack;
@@ -8409,7 +9111,7 @@ index 55263691..b269522c 100644
      BOOL _redesigned;
  }
  
-@@ -360,7 +465,7 @@ static __weak SGAudioQualityPanel *sg_panel;
+@@ -360,7 +470,7 @@ static __weak SGAudioQualityPanel *sg_panel;
      BOOL rates = _shown.playingHz > 0 && _shown.hardwareHz > 0;
      NSMutableArray<UIView *> *rows = [NSMutableArray arrayWithObject:title];
      for (UIView *row in @[
@@ -8418,7 +9120,7 @@ index 55263691..b269522c 100644
          [self rowNamed:SGL(@"player.audio_quality.playing_rate", @"Sample rate") value:SGAudioSampleRateText(_shown.playingHz)] ?: NSNull.null,
          [self rowNamed:SGL(@"player.audio_quality.hardware_rate", @"Output") value:SGAudioSampleRateText(_shown.hardwareHz)] ?: NSNull.null,
          [self rowNamed:SGL(@"player.audio_quality.resampled", @"Resampled") value:rates ? yesNo(_shown.resampled) : nil] ?: NSNull.null,
-@@ -384,7 +489,49 @@ static UILabel *summaryLabel(NSString *text, UIFontTextStyle style, UIFontWeight
+@@ -384,7 +494,50 @@ static UILabel *summaryLabel(NSString *text, UIFontTextStyle style, UIFontWeight
      return label;
  }
  
@@ -8445,7 +9147,8 @@ index 55263691..b269522c 100644
 +                 line:box.arrangedSubviews.count > 0];
 +        __weak SGAudioQualityPanel *weakSelf = self;
 +        row.choose = ^{
-+            if (!SGSetStreamQuality(level, level)) SGLog(@"audio quality: Spotify did not take level %ld", (long)level);
++            if (SGSetStreamQuality(level, level)) qualityRevision++;
++            else SGLog(@"audio quality: Spotify did not take level %ld", (long)level);
 +            [[UISelectionFeedbackGenerator new] selectionChanged];
 +            [weakSelf showChosen];
 +        };
@@ -8469,7 +9172,7 @@ index 55263691..b269522c 100644
  // the primary, secondary and tertiary label colors (vibrant over the popover's glass).
  - (void)fillSummary {
      SGAudioTier tier = _shown.tier;
-@@ -393,11 +540,13 @@ static UILabel *summaryLabel(NSString *text, UIFontTextStyle style, UIFontWeight
+@@ -393,11 +546,13 @@ static UILabel *summaryLabel(NSString *text, UIFontTextStyle style, UIFontWeight
      glyph.tintColor = UIColor.labelColor;
      glyph.contentMode = UIViewContentModeCenter;
      glyph.isAccessibilityElement = NO;
@@ -8487,7 +9190,7 @@ index 55263691..b269522c 100644
      for (UIView *view in @[glyph, title, rate, summary, footnote]) [_stack addArrangedSubview:view];
      [_stack setCustomSpacing:kSummaryGlyphGap afterView:glyph];
      [_stack setCustomSpacing:kSummaryRateGap afterView:title];
-@@ -469,7 +618,9 @@ static void checkDetails(void) {
+@@ -469,7 +624,9 @@ static void checkDetails(void) {
  }
  @end
  
@@ -8498,7 +9201,7 @@ index 55263691..b269522c 100644
  
  - (instancetype)initWithFrame:(CGRect)frame {
      if (!(self = [super initWithFrame:frame])) return nil;
-@@ -510,8 +661,10 @@ static void checkDetails(void) {
+@@ -510,8 +667,10 @@ static void checkDetails(void) {
  }
  
  - (void)showTier:(SGAudioTier)tier status:(SGAudioQualityTransitionStatus)status {
@@ -8510,7 +9213,7 @@ index 55263691..b269522c 100644
      _status = status;
      _tap.enabled = !status;
      self.accessibilityTraits = status ? UIAccessibilityTraitStaticText : UIAccessibilityTraitButton;
-@@ -528,7 +681,8 @@ static void checkDetails(void) {
+@@ -528,7 +687,8 @@ static void checkDetails(void) {
  - (NSString *)text {
      if (_status == SGAudioQualityTransitionStatusMixing) return SGL(@"player.automix.mixing", @"Mixing");
      if (_status == SGAudioQualityTransitionStatusCrossfading) return SGL(@"player.automix.crossfading", @"Crossfading");
@@ -8520,7 +9223,7 @@ index 55263691..b269522c 100644
  }
  
  - (UIFont *)font {
-@@ -827,7 +981,7 @@ UIView *SGAudioQualityShownBadge(UIView *unit) {
+@@ -827,7 +987,7 @@ UIView *SGAudioQualityShownBadge(UIView *unit) {
  static SGAudioQualityWatcher *sg_watcher;
  
  %ctor {
