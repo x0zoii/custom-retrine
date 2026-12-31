@@ -100,10 +100,10 @@ with zipfile.ZipFile(files[0]) as z:
     libs=[n for n in names if n.endswith("/Frameworks/spotifyglass.dylib") and n.count("/")==3]
     if len(libs)!=1: raise SystemExit("Expected exactly one main Retrine library")
     binary=z.read(libs[0])
-    for marker in ("SGAppleMusicLook","SGAppleMusicRow","SGRAccountBar","SGRLibraryCategoryRow","≈160 kbps","≈320 kbps"):
+    for marker in ("SGAppleMusicLook","SGRSongWash","SGRArtistAboutSheet","SGAudioQualityChoice","SGRAccountBar","SGRLibraryCategoryRow","≈160 kbps","≈320 kbps"):
         if not any(marker.encode(enc) in binary for enc in ("utf-8","utf-16le","utf-16be")):
             raise SystemExit("Missing compiled feature: "+marker+". Replace both Music.patch and build.sh.")
-    print("Verified in the packaged app: Apple Music UI, its settings row, account sheet, Library page and numeric badge")
+    print("Verified in the packaged app: Apple Music UI, song colours, account and artist sheets, Library page and quality picker")
     for part in ("/spotifyglass.dylib","/libsgwg.dylib","/Retrine.bundle/CloverShaders/","/SpotifyGlassLiveActivity.appex/","/OpenInRetrine.appex/","/OpenInRetrineSafari.appex/","/Retrine_Crimson"):
         if not any(part in n for n in names): raise SystemExit("Missing release component: "+part)
     if z.testzip(): raise SystemExit("Output CRC failure")
