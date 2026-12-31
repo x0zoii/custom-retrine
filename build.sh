@@ -7,29 +7,11 @@ case "$IPA_URL" in https://*) ;; *) echo "A private HTTPS download link is requi
 # Keep the link out of child process environments during checkout and compilation.
 link="$IPA_URL"
 unset IPA_URL PREBUILT GOROOT
-# Beta tags, newest first. Plain git has no request limit; GitHub's API refuses shared build machines with a 403.
+# The stable release Music.patch is made for. A newer one is not taken by itself: the patch would have to follow it.
 repo=https://github.com/oneulddu/Retrine.git
-tested=v1.0.5-beta.9
-refs=""
-for try in 1 2 3; do
-  refs=$(git ls-remote --tags --refs "$repo") && [ -n "$refs" ] && break
-  echo "Cannot reach GitHub (attempt $try of 3)"
-  sleep $((try * 5))
-done
-[ -n "$refs" ] || { echo "Cannot read Retrine's versions from GitHub. Run the build again later." >&2; exit 1; }
-tag=$(REFS="$refs" python3 - <<'PY'
-import os, re
-found = []
-for name in re.findall(r"refs/tags/(\S+)", os.environ["REFS"]):
-    beta = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)-beta\.(\d+)", name)
-    if beta:
-        found.append((tuple(map(int, beta.groups())), name))
-if not found:
-    raise SystemExit("No Retrine beta found. Refusing to substitute another release.")
-print(max(found)[1])
-PY
-)
-echo "Selected Retrine $tag"
+tag=v1.0.4
+commit=1ef4b8ec75a1f8d52fe51c04db0991d7b1706584
+echo "Building on Retrine $tag"
 fetch_rev() {
   git init -q "$1"
   git -C "$1" fetch -q --depth 1 "$2" "$3"
@@ -38,18 +20,14 @@ fetch_rev() {
 }
 git init -q src
 cd src
-take() {
-  git fetch -q --depth 1 "$repo" "refs/tags/$1"
-  git checkout -q --detach FETCH_HEAD
-}
-take "$tag"
-# A newer beta than the patch was made for may have changed the same lines: build the one it was made for instead.
-if [ "$tag" != "$tested" ] && ! git apply --check ../Music.patch 2>/dev/null; then
-  echo "Music.patch does not fit $tag yet. Building $tested, which it was made for."
-  tag="$tested"
-  take "$tag"
-fi
-echo "Retrine commit $(git rev-parse HEAD)"
+for try in 1 2 3; do
+  git fetch -q --depth 1 "$repo" "refs/tags/$tag" && break
+  [ "$try" = 3 ] && { echo "Cannot get Retrine from GitHub. Run the build again later." >&2; exit 1; }
+  echo "Cannot reach GitHub (attempt $try of 3)"
+  sleep $((try * 5))
+done
+git checkout -q --detach FETCH_HEAD
+test "$(git rev-parse HEAD)" = "$commit" || { echo "Retrine $tag is not the version this patch was made for. Stopping." >&2; exit 1; }
 if [ "$(tr -d '[:space:]' < version.txt)" != "${tag#v}" ]; then
   echo "Release version disagrees with $tag. Stopping." >&2
   exit 1
@@ -122,11 +100,11 @@ with zipfile.ZipFile(files[0]) as z:
     libs=[n for n in names if n.endswith("/Frameworks/spotifyglass.dylib") and n.count("/")==3]
     if len(libs)!=1: raise SystemExit("Expected exactly one main Retrine library")
     binary=z.read(libs[0])
-    for marker in ("SGAppleMusicLook","SGAppleMusicRow","SGRAccountBar","SGRLibraryCategoryRow","SGRRadioMusicPage","≈160 kbps","≈320 kbps","SGRFirstInstallPremiumDefault"):
+    for marker in ("SGAppleMusicLook","SGAppleMusicRow","SGRAccountBar","SGRLibraryCategoryRow","≈160 kbps","≈320 kbps"):
         if not any(marker.encode(enc) in binary for enc in ("utf-8","utf-16le","utf-16be")):
             raise SystemExit("Missing compiled feature: "+marker+". Replace both Music.patch and build.sh.")
-    print("Verified in the packaged app: Apple Music UI, its settings row, account sheet, Library and Radio pages, numeric badge and first-install defaults")
-    for part in ("/spotifyglass.dylib","/libsgwg.dylib","/Retrine.bundle/CloverShaders/","/SpotifyGlassLiveActivity.appex/","/OpenInRetrine.appex/","/OpenInRetrineSafari.appex/","/SGIcon_"):
+    print("Verified in the packaged app: Apple Music UI, its settings row, account sheet, Library page and numeric badge")
+    for part in ("/spotifyglass.dylib","/libsgwg.dylib","/Retrine.bundle/CloverShaders/","/SpotifyGlassLiveActivity.appex/","/OpenInRetrine.appex/","/OpenInRetrineSafari.appex/","/Retrine_Crimson"):
         if not any(part in n for n in names): raise SystemExit("Missing release component: "+part)
     if z.testzip(): raise SystemExit("Output CRC failure")
 dest=Path("../deliver")
