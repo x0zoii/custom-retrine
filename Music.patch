@@ -9141,10 +9141,10 @@ index 00000000..ea9c7432
 +}
 diff --git a/tweak/Sources/Redesigned/Own/OwnData.h b/tweak/Sources/Redesigned/Own/OwnData.h
 new file mode 100644
-index 00000000..18ff3ea4
+index 00000000..be4bb120
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnData.h
-@@ -0,0 +1,34 @@
+@@ -0,0 +1,37 @@
 +// What the mod's own pages show (OwnPage.h), read from Spotify's servers as the signed-in app and kept for the launch.
 +// Songs, albums, artists, podcasts and episodes are the dictionaries of Explore/ExploreFeed.h; a playlist is one too, with
 +// its songs by address. Nothing is written to the account from here.
@@ -9156,6 +9156,9 @@ index 00000000..18ff3ea4
 +
 +// Of what is read off a page of Spotify's (OwnMirror.m): a picture that is there already, whether it is a face's, and its place.
 +extern NSString *const SGROwnPicture, *const SGROwnRound, *const SGROwnPlace;
++// The buttons its row has there, dictionaries of SGROwnWord and SGROwnSymbol or SGROwnPicture, and what presses one: a block
++// void (^)(NSUInteger index, UIView *from).
++extern NSString *const SGROwnButtons, *const SGROwnWord, *const SGROwnSymbol, *const SGROwnPress;
 +
 +// The kind in an address: track, album, artist, playlist, show, episode, user, or nil.
 +NSString *SGROwnKind(NSString *uri);
@@ -9181,10 +9184,10 @@ index 00000000..18ff3ea4
 +void SGROwnCover(NSDictionary *item, void (^done)(NSString *address));
 diff --git a/tweak/Sources/Redesigned/Own/OwnData.m b/tweak/Sources/Redesigned/Own/OwnData.m
 new file mode 100644
-index 00000000..ed615005
+index 00000000..7e146957
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnData.m
-@@ -0,0 +1,387 @@
+@@ -0,0 +1,391 @@
 +#import "OwnData.h"
 +#import "Shared/Account/SGAccountScope.h"
 +#import "Shared/SpotifyMetadata/SGSpotifyCollection.h"
@@ -9195,6 +9198,10 @@ index 00000000..ed615005
 +NSString *const SGROwnPicture = @"picture";
 +NSString *const SGROwnRound = @"round";
 +NSString *const SGROwnPlace = @"place";
++NSString *const SGROwnButtons = @"buttons";
++NSString *const SGROwnWord = @"word";
++NSString *const SGROwnSymbol = @"symbol";
++NSString *const SGROwnPress = @"press";
 +
 +static const NSUInteger kSavedPage = 300, kMostSaved = 6000;
 +static const NSUInteger kMosaicCovers = 4;
@@ -10097,10 +10104,10 @@ index 00000000..25789a8e
 +@end
 diff --git a/tweak/Sources/Redesigned/Own/OwnMirror.m b/tweak/Sources/Redesigned/Own/OwnMirror.m
 new file mode 100644
-index 00000000..e69aa0d8
+index 00000000..c3d48e92
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnMirror.m
-@@ -0,0 +1,597 @@
+@@ -0,0 +1,786 @@
 +// A page of the mod's for every page of Spotify's that has none of its own: it reads the covered page's list, a screen at a
 +// time, and shows the headings, rows, covers and filters it finds in the look of the others. A tap goes to what it was
 +// read from, so each does what it does on Spotify's page. A page with nothing to read, or one to fill in, is uncovered.
@@ -10110,9 +10117,14 @@ index 00000000..e69aa0d8
 +#import "Core/SGCore.h"
 +#import "Core/SGViewTree.h"
 +#import "Shared/SpotifyControls/SGControlActivation.h"
++#import "Shared/SpotifyControls/SGDownloadState.h"
++#import "Redesigned/Kit/SGRDownload.h"
++#import "Redesigned/Kit/SGRMotionPolicy.h"
 +
 +static const NSTimeInterval kTick = 0.2;
++static const NSUInteger kMostChoices = 10;
 +static const NSUInteger kMostTicks = 260, kEmptyTicks = 20, kPictureTicks = 3;
++static const NSTimeInterval kHeld = 1.5;
 +static const CGFloat kLeastPicture = 30, kHeadingFont = 17;
 +
 +typedef NS_ENUM(NSInteger, SGROwnPartKind) { SGROwnPartRow, SGROwnPartHeading, SGROwnPartShelf };
@@ -10124,6 +10136,9 @@ index 00000000..e69aa0d8
 +@property (nonatomic, strong) UIImage *image;
 +@property (nonatomic) BOOL pictured, round;   // it has room for a picture, loaded or not
 +@property (nonatomic, strong) NSIndexPath *path;
++@property (nonatomic, copy) NSArray<NSDictionary *> *buttons;   // as SGROwnButtons, with what each is known by
++@property (nonatomic) BOOL headed;  // over a section, not in it
++@property (nonatomic) BOOL alone;   // nothing but a button
 +@property (nonatomic, strong) NSMutableDictionary<NSIndexPath *, SGROwnPart *> *inside;
 +@end
 +@implementation SGROwnPart
@@ -10132,6 +10147,7 @@ index 00000000..e69aa0d8
 +}
 +- (NSString *)signature {
 +    NSMutableString *all = [NSMutableString stringWithFormat:@"%ld|%@|%@|%d", (long)self.kind, self.title, self.by, self.image != nil];
++    for (NSDictionary *button in self.buttons) [all appendFormat:@"|%@ %@", button[SGROwnWord], button[SGROwnSymbol]];
 +    for (SGROwnPart *each in [self ordered]) [all appendFormat:@"/%@", [each signature]];
 +    return all;
 +}
@@ -10156,12 +10172,88 @@ index 00000000..e69aa0d8
 +    return list.contentSize.width > list.bounds.size.width + 1 && list.contentSize.height <= list.bounds.size.height + 1;
 +}
 +
++// A button on a cell, not one that is the cell.
++static BOOL isSmall(UIView *view, UIView *cell) {
++    return [view isKindOfClass:UIControl.class] && view.bounds.size.width < 0.6 * cell.bounds.size.width &&
++           view.bounds.size.width * view.bounds.size.height < 0.4 * cell.bounds.size.width * cell.bounds.size.height;
++}
++
++static NSArray<UIControl *> *controlsOf(UIView *cell, UIView *skipped) {
++    NSMutableArray *all = [NSMutableArray array];
++    visit(cell, skipped, ^(UIView *view, BOOL *into) {
++        if (!isSmall(view, cell)) return;
++        *into = NO;
++        if (((UIControl *)view).enabled) [all addObject:view];
++    });
++    [all sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
++        return [@([a convertPoint:CGPointZero toView:cell].x) compare:@([b convertPoint:CGPointZero toView:cell].x)];
++    }];
++    return all;
++}
++
++static NSString *const kKnown = @"known";   // what a button is found again by
++
++static NSString *knownBy(UIControl *control) {
++    NSString *name = control.accessibilityIdentifier;
++    // A download button is named after how far it is.
++    if ([name hasPrefix:SGGranularDownloadPrefix] || [name hasPrefix:SGPlainDownloadPrefix]) return @"download";
++    // And the one that adds after whether it has.
++    if ([name containsString:@"AddToButton"] || [name containsString:@"AddedToButton"]) return @"add";
++    return name.length ? name : NSStringFromClass(control.class);
++}
++
++// What stands for a button of Spotify's, nil for one that cannot be told.
++static NSDictionary *buttonFrom(UIControl *control) {
++    NSString *name = control.accessibilityIdentifier ?: @"", *symbol = nil, *word = control.accessibilityLabel;
++    BOOL on = control.selected || (control.accessibilityTraits & UIAccessibilityTraitSelected);
++    SGRDownloadState state = SGRDownloadNone;
++    __block UIImage *image = nil;
++    __block NSString *text = nil;
++    visit(control, nil, ^(UIView *view, BOOL *into) {
++        if (!text && [view isKindOfClass:UILabel.class] && ((UILabel *)view).text.length) text = ((UILabel *)view).text;
++        else if (!image && [view isKindOfClass:UIImageView.class]) image = ((UIImageView *)view).image;
++    });
++    if (SGRReadDownload(control, &state, NULL))
++        symbol = state == SGRDownloadDownloaded ? @"arrow.down.circle.fill" : state == SGRDownloadNone ? @"arrow.down.circle" : state == SGRDownloadError ? @"exclamationmark.circle" : @"arrow.down.circle.dotted";
++    else if ([name containsString:@"ContextMenu"]) symbol = @"ellipsis";
++    else if ([knownBy(control) isEqual:@"add"]) {
++        BOOL added = on || [name containsString:@"AddedTo"];
++        SGRReadAddTo(control, &added);
++        symbol = added ? @"checkmark.circle.fill" : @"plus.circle";
++        if (!word.length) word = @"Save or add to a playlist";
++    }
++    else if (!text) {
++        NSArray<NSArray *> *all = @[@[@"SaveButton", @"plus.circle", @"checkmark.circle.fill"], @[@"Curation", @"plus.circle", @"checkmark.circle.fill"],
++                                    @[@"ollow", @"person.badge.plus", @"person.fill.checkmark"], @[@"Shuffle", @"shuffle", @"shuffle"], @[@"hare", @"square.and.arrow.up", @"square.and.arrow.up"],
++                                    @[@"otification", @"bell", @"bell.fill"], @[@"Clear", @"xmark", @"xmark"], @[@"Close", @"xmark", @"xmark"], @[@"Calendar", @"calendar.badge.plus", @"calendar"]];
++        // Its own picture says more of how it stands.
++        if (!image) for (NSArray *each in all) if (!symbol && [name containsString:each[0]]) symbol = each[on ? 2 : 1];
++    }
++    if (!word.length) word = text ?: ([name containsString:@"ContextMenu"] ? SGL(@"menu.more", @"More") : nil);
++    if (!word.length || (!symbol && !image && !text)) return nil;
++    NSMutableDictionary *button = [@{SGROwnWord: text ?: word, kKnown: knownBy(control)} mutableCopy];
++    button[SGROwnSymbol] = symbol;
++    if (!symbol && !text) button[SGROwnPicture] = image;
++    return button;
++}
++
 +// The words and the picture of a cell.
 +static SGROwnPart *partFrom(UIView *cell) {
 +    SGROwnPart *part = [SGROwnPart new];
 +    NSMutableArray<UILabel *> *labels = [NSMutableArray array];
 +    __block CGFloat widest = kLeastPicture;
++    NSMutableArray *buttons = [NSMutableArray array];
++    for (UIControl *control in controlsOf(cell, nil)) {
++        NSDictionary *button = buttonFrom(control);
++        if (button) [buttons addObject:button];
++    }
++    part.buttons = buttons;
 +    visit(cell, nil, ^(UIView *view, BOOL *into) {
++        // What a button says is the button's.
++        if (isSmall(view, cell)) {
++            *into = NO;
++            return;
++        }
 +        if ([view isKindOfClass:UILabel.class]) {
 +            // A lone letter is a badge.
 +            if (((UILabel *)view).text.length > 1) [labels addObject:(UILabel *)view];
@@ -10193,6 +10285,11 @@ index 00000000..e69aa0d8
 +        }
 +    }
 +    if ([cell accessibilityTraits] & UIAccessibilityTraitHeader) part.kind = SGROwnPartHeading;
++    if (!part.title.length && buttons.count) {
++        part.title = buttons[0][SGROwnWord];
++        part.alone = YES;
++        if (buttons.count == 1) part.buttons = nil;
++    }
 +    return part.title.length ? part : nil;
 +}
 +
@@ -10209,6 +10306,10 @@ index 00000000..e69aa0d8
 +// NO when it is another thing by now, which is not what was asked for.
 +static BOOL tap(UIScrollView *list, UIView *cell, NSIndexPath *path, SGROwnPart *part) {
 +    if (!cell || ![partFrom(cell).title isEqual:part.title]) return NO;
++    if (part.alone) {
++        for (UIControl *button in controlsOf(cell, nil)) if (buttonFrom(button)) return SGRActivate(button);
++        return NO;
++    }
 +    __block UIControl *control = nil;
 +    visit(cell, nil, ^(UIView *view, BOOL *into) {
 +        // A control as large as the cell is the row itself; a small one is a button on it.
@@ -10238,16 +10339,21 @@ index 00000000..e69aa0d8
 +    if (!(self = [super initWithFrame:CGRectZero])) return nil;
 +    _row = [[SGROwnRow alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
 +    [_row show:item number:0];
-+    _row.userInteractionEnabled = NO;
 +    [self addSubview:_row];
 +    UIButton *press = [UIButton buttonWithType:UIButtonTypeCustom];
 +    press.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
++    press.menu = SGROwnMenu(item, self);   // on a long press
 +    press.accessibilityLabel = [@[item[SGRExploreTitle] ?: @"", item[SGRExploreBy] ?: @""] componentsJoinedByString:@", "];
 +    [press addAction:[UIAction actionWithHandler:^(UIAction *action) { tapped(); }] forControlEvents:UIControlEventTouchUpInside];
 +    [self addSubview:press];
 +    return self;
 +}
 +- (CGFloat)tallFor:(CGFloat)wide { return SGROwnRow.height; }
++// The row's buttons are under the one that is the row.
++- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
++    UIView *hit = [super hitTest:point withEvent:event], *button = hit ? [_row hitTest:[self convertPoint:point toView:_row] withEvent:event] : nil;
++    return [button isKindOfClass:UIControl.class] ? button : hit;
++}
 +- (void)layoutSubviews {
 +    [super layoutSubviews];
 +    _row.frame = self.bounds;
@@ -10265,6 +10371,8 @@ index 00000000..e69aa0d8
 +    __weak UIScrollView *_theirList;
 +    NSTimer *_timer;
 +    NSUInteger _ticks, _waits;
++    NSValue *_goneFrom;   // where the reading had come to when a press took the page elsewhere
++    NSTimeInterval _heldUntil;   // Spotify's page stays where a button was pressed
 +    NSString *_shownAs;
 +    BOOL _finished;
 +    SGROwnTitle *_title;
@@ -10295,6 +10403,17 @@ index 00000000..e69aa0d8
 +    };
 +    NSMutableArray *all = [NSMutableArray array];
 +    if ([self theirControl:@"Components.UI.ContextMenuButton"]) [all addObject:entry(@"More options", @"ellipsis.circle", ^{ [weakSelf press:@"Components.UI.ContextMenuButton"]; })];
++    // The buttons that stand on the page and not in its list.
++    visit(self.theirs.view, self.view, ^(UIView *view, BOOL *into) {
++        if (listed(view)) *into = NO;
++        if (*into == NO || ![view isKindOfClass:UIControl.class]) return;
++        *into = NO;
++        NSString *known = knownBy((UIControl *)view);
++        NSDictionary *button = ((UIControl *)view).enabled && ![known containsString:@"ContextMenu"] && ![known isEqual:@"header-play-button"] && ![known containsString:@"Back"]
++            ? buttonFrom((UIControl *)view) : nil;
++        __weak UIControl *control = (UIControl *)view;
++        if (button && all.count < kMostChoices) [all addObject:entry(button[SGROwnWord], button[SGROwnSymbol] ?: @"circle", ^{ if (control.window) SGRActivate(control); })];
++    });
 +    [all addObject:entry(@"Use Spotify's page", @"rectangle.portrait", ^{ [weakSelf giveUp]; })];
 +    return all;
 +}
@@ -10309,6 +10428,7 @@ index 00000000..e69aa0d8
 +    // What is shown is said to be ready again, changed or not.
 +    _shownAs = nil;
 +    if (fresh) {
++        _goneFrom = nil;
 +        [_parts removeAllObjects];
 +        [_heads removeAllObjects];
 +        [_swept removeAllObjects];
@@ -10335,6 +10455,9 @@ index 00000000..e69aa0d8
 +        _ticks = _waits = 0;
 +        [_swept removeAllObjects];
 +    }
++    _heldUntil = 0;
++    _goneFrom = nil;
++    _theirList.contentOffset = CGPointMake(0, -_theirList.adjustedContentInset.top);
 +    [self run];
 +}
 +- (void)viewDidDisappear:(BOOL)animated {
@@ -10376,7 +10499,12 @@ index 00000000..e69aa0d8
 +        return;
 +    }
 +    // A finger on this page comes first.
-+    if (self.list.tracking || self.list.decelerating) return;
++    if (self.list.tracking || self.list.decelerating || CACurrentMediaTime() < _heldUntil) return;
++    if (_goneFrom) {
++        _theirList.contentOffset = _goneFrom.CGPointValue;
++        [_theirList layoutIfNeeded];
++        _goneFrom = nil;
++    }
 +    _ticks++;
 +    if (!_theirList.window) _theirList = [self findList];
 +    BOOL missing = [self take];
@@ -10495,6 +10623,8 @@ index 00000000..e69aa0d8
 +        SGROwnPart *heading = head ? partFrom(head) : nil;
 +        if (!heading) continue;
 +        heading.kind = SGROwnPartHeading;
++        heading.headed = YES;
++        heading.path = [NSIndexPath indexPathForItem:0 inSection:path.section];
 +        _heads[section] = heading;
 +    }
 +    return missing;
@@ -10531,37 +10661,100 @@ index 00000000..e69aa0d8
 +    if (part.round) item[SGROwnRound] = @YES;
 +    return item;
 +}
++- (NSDictionary *)itemOf:(SGROwnPart *)part inside:(SGROwnPart *)inner {
++    SGROwnPart *shown = inner ?: part;
++    if (!shown.buttons.count) return [self itemOf:shown];
++    NSMutableDictionary *item = [[self itemOf:shown] mutableCopy];
++    item[SGROwnButtons] = shown.buttons;
++    __weak SGROwnMirrorPage *weakSelf = self;
++    item[SGROwnPress] = [^(NSUInteger index, UIView *from) { [weakSelf pressButton:index of:part inside:inner from:from]; } copy];
++    return item;
++}
 +
-+- (void)press:(SGROwnPart *)part inside:(SGROwnPart *)inner {
++// Brings what a part was read from onto the covered page's screen, and gives its list and itself.
++- (void)reach:(SGROwnPart *)part inside:(SGROwnPart *)inner then:(void (^)(UIScrollView *list, UIView *cell, NSIndexPath *path))then {
 +    UIScrollView *list = _theirList;
++    if (!_finished && !_goneFrom && list) _goneFrom = [NSValue valueWithCGPoint:list.contentOffset];
 +    NSIndexPath *path = part.path;
 +    UIView *cell = nil;
 +    if ([list isKindOfClass:UITableView.class]) {
 +        UITableView *table = (UITableView *)list;
-+        if (path.section >= table.numberOfSections || path.row >= [table numberOfRowsInSection:path.section]) return;
-+        [table scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
-+        [table layoutIfNeeded];
-+        cell = [table cellForRowAtIndexPath:path];
++        if (path.section < table.numberOfSections && path.row < [table numberOfRowsInSection:path.section]) {
++            [table scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
++            [table layoutIfNeeded];
++            cell = part.headed ? [table headerViewForSection:path.section] : [table cellForRowAtIndexPath:path];
++        }
 +    } else if (list) {
 +        UICollectionView *grid = (UICollectionView *)list;
-+        if (path.section >= grid.numberOfSections || path.item >= [grid numberOfItemsInSection:path.section]) return;
-+        [grid scrollToItemAtIndexPath:path atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:NO];
-+        [grid layoutIfNeeded];
-+        cell = [grid cellForItemAtIndexPath:path];
++        if (path.section < grid.numberOfSections && path.item < [grid numberOfItemsInSection:path.section]) {
++            [grid scrollToItemAtIndexPath:path atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:NO];
++            [grid layoutIfNeeded];
++            cell = part.headed ? [grid supplementaryViewForElementKind:UICollectionElementKindSectionHeader atIndexPath:path] : [grid cellForItemAtIndexPath:path];
++        }
 +    }
 +    if (inner) {
 +        UICollectionView *shelf = cell ? shelfIn(cell) : nil;
-+        if (!shelf || inner.path.section >= shelf.numberOfSections || inner.path.item >= [shelf numberOfItemsInSection:inner.path.section]) {
++        BOOL there = shelf && inner.path.section < shelf.numberOfSections && inner.path.item < [shelf numberOfItemsInSection:inner.path.section];
++        if (there) {
++            [shelf scrollToItemAtIndexPath:inner.path atScrollPosition:UICollectionViewScrollPositionCenteredHorizontally animated:NO];
++            [shelf layoutIfNeeded];
++        }
++        list = shelf;
++        path = inner.path;
++        cell = there ? [shelf cellForItemAtIndexPath:path] : nil;
++    }
++    _heldUntil = CACurrentMediaTime() + kHeld;
++    then(list, cell, path);
++}
++
++- (void)press:(SGROwnPart *)part inside:(SGROwnPart *)inner {
++    [self reach:part inside:inner then:^(UIScrollView *list, UIView *cell, NSIndexPath *path) {
++        if (!tap(list, cell, path, inner ?: part)) [self read:YES];
++        // A filter changes the page it is on.
++        else if (inner && !inner.pictured) [self begin];
++    }];
++}
++
++// Presses the button a row of ours stands in for. It is looked for by what it is, and only on a row that is still the same.
++- (void)pressButton:(NSUInteger)index of:(SGROwnPart *)part inside:(SGROwnPart *)inner from:(UIView *)from {
++    SGROwnPart *shown = inner ?: part;
++    if (index >= shown.buttons.count) return;
++    NSString *known = shown.buttons[index][kKnown];
++    // Two of a kind are told apart by their order.
++    NSUInteger before = 0;
++    for (NSUInteger i = 0; i < index; i++) if ([shown.buttons[i][kKnown] isEqual:known]) before++;
++    SGRPlayHaptic(SGRHapticSelection);
++    [self reach:part inside:inner then:^(UIScrollView *list, UIView *cell, NSIndexPath *path) {
++        UIControl *found = nil;
++        NSUInteger left = before;
++        if (cell && [partFrom(cell).title isEqual:shown.title])
++            for (UIControl *control in controlsOf(cell, nil)) {
++                if (!buttonFrom(control) || ![knownBy(control) isEqual:known]) continue;
++                if (!left--) {
++                    found = control;
++                    break;
++                }
++            }
++        if (!found || !SGRActivate(found)) {
 +            [self read:YES];
 +            return;
 +        }
-+        [shelf scrollToItemAtIndexPath:inner.path atScrollPosition:UICollectionViewScrollPositionCenteredHorizontally animated:NO];
-+        [shelf layoutIfNeeded];
-+        // A filter changes the page it is on.
-+        if (!tap(shelf, [shelf cellForItemAtIndexPath:inner.path], inner.path, inner)) [self read:YES];
-+        else if (!inner.pictured) [self begin];
-+    } else if (!tap(list, cell, path, part)) [self read:YES];
++        [self lookAgain:part];
++    }];
 +}
++
++// How a button stands once Spotify has answered: read off the row where it is, before the page is moved on.
++- (void)lookAgain:(SGROwnPart *)part {
++    __weak SGROwnMirrorPage *weakSelf = self;
++    for (NSNumber *after in @[@0.4, @1.3])
++        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(after.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
++            SGROwnMirrorPage *page = weakSelf;
++            if (!page.view.window || !page->_parts.count) return;
++            [page take];
++            [page show];
++        });
++}
++
 +// What was there goes once Spotify's page has had time to answer a filter.
 +- (void)begin {
 +    __weak SGROwnMirrorPage *weakSelf = self;
@@ -10574,15 +10767,18 @@ index 00000000..e69aa0d8
 +    if ([made[0] isEqual:as]) return made[1];
 +    NSMutableArray *blocks = [NSMutableArray array];
 +    __weak SGROwnMirrorPage *weakSelf = self;
-+    if (part.kind == SGROwnPartHeading) [blocks addObject:[[SGROwnHeading alloc] initWithText:part.title more:nil]];
-+    else if (part.kind == SGROwnPartShelf) {
++    if (part.kind == SGROwnPartHeading) {
++        // "Show all" on a heading, or the like.
++        BOOL leads = part.buttons.count > 0;
++        [blocks addObject:[[SGROwnHeading alloc] initWithText:part.title more:leads ? ^{ [weakSelf pressButton:0 of:part inside:nil from:nil]; } : nil]];
++    } else if (part.kind == SGROwnPartShelf) {
 +        NSArray<SGROwnPart *> *ordered = [part ordered];
 +        if (part.title.length) [blocks addObject:[[SGROwnHeading alloc] initWithText:part.title more:nil]];
 +        BOOL pictured = NO;
 +        NSMutableArray *items = [NSMutableArray array];
 +        for (SGROwnPart *each in ordered) {
 +            pictured = pictured || each.pictured;
-+            NSMutableDictionary *item = [[weakSelf itemOf:each] mutableCopy];
++            NSMutableDictionary *item = [[self itemOf:part inside:each] mutableCopy];
 +            item[SGROwnPlace] = each.path;
 +            [items addObject:item];
 +        }
@@ -10597,7 +10793,7 @@ index 00000000..e69aa0d8
 +            chips.gap = 14;
 +            [blocks addObject:chips];
 +        }
-+    } else [blocks addObject:[[SGROwnLine alloc] initWithItem:[self itemOf:part] tapped:^{ [weakSelf press:part inside:nil]; }]];
++    } else [blocks addObject:[[SGROwnLine alloc] initWithItem:[self itemOf:part inside:nil] tapped:^{ [weakSelf press:part inside:nil]; }]];
 +    _made[place] = @[as, blocks];
 +    return blocks;
 +}
@@ -10640,7 +10836,7 @@ index 00000000..e69aa0d8
 +            [blocks addObjectsFromArray:[self blocksOf:all[i] at:places[i]]];
 +            continue;
 +        }
-+        NSMutableDictionary *item = [[self itemOf:all[i]] mutableCopy];
++        NSMutableDictionary *item = [[self itemOf:all[i] inside:nil] mutableCopy];
 +        item[SGRExploreURI] = places[i];
 +        named[places[i]] = item;
 +        _byRow[places[i]] = all[i];
@@ -10763,7 +10959,7 @@ index 00000000..d25425b3
 +SGROwnPage *SGROwnPageOver(UIViewController *page);
 diff --git a/tweak/Sources/Redesigned/Own/OwnPage.m b/tweak/Sources/Redesigned/Own/OwnPage.m
 new file mode 100644
-index 00000000..b518d675
+index 00000000..cc9c2d29
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnPage.m
 @@ -0,0 +1,431 @@
@@ -11136,7 +11332,7 @@ index 00000000..b518d675
 +- (UIContextMenuConfiguration *)tableView:(UITableView *)list contextMenuConfigurationForRowAtIndexPath:(NSIndexPath *)path point:(CGPoint)point {
 +    NSDictionary *item = [self itemAt:(NSUInteger)path.row];
 +    UIView *cell = [list cellForRowAtIndexPath:path];
-+    if (!SGROwnKind(item[SGRExploreURI])) return nil;
++    if (!SGROwnKind(item[SGRExploreURI]) && ![item[SGROwnButtons] count]) return nil;
 +    return [UIContextMenuConfiguration configurationWithIdentifier:nil previewProvider:nil
 +                                                    actionProvider:^UIMenu *(NSArray<UIMenuElement *> *suggested) { return SGROwnMenu(item, cell); }];
 +}
@@ -11291,10 +11487,10 @@ index 00000000..5287da98
 +NSString *SGROwnTime(NSNumber *milliseconds);
 diff --git a/tweak/Sources/Redesigned/Own/OwnParts.m b/tweak/Sources/Redesigned/Own/OwnParts.m
 new file mode 100644
-index 00000000..236d85d7
+index 00000000..f16dd3cf
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnParts.m
-@@ -0,0 +1,715 @@
+@@ -0,0 +1,776 @@
 +#import "OwnParts.h"
 +#import "Core/SGCore.h"
 +#import "Core/SGTopController.h"
@@ -11308,7 +11504,8 @@ index 00000000..236d85d7
 +
 +static const CGFloat kTileGap = 14, kTileWords = 46, kShelfSide = 152;
 +static const CGFloat kRowTall = 62, kRowCover = 48, kMoreSide = 44;
-+static const NSUInteger kMostQueued = 100;
++static const NSUInteger kMostQueued = 100, kMostButtons = 3;
++static const CGFloat kButtonSide = 40, kMostWord = 96;
 +
 +UIColor *SGROwnInk(CGFloat alpha) { return [SGRNonTokenRGB(1, 1, 1) colorWithAlphaComponent:alpha]; }
 +
@@ -11372,7 +11569,20 @@ index 00000000..236d85d7
 +    [top presentViewController:sheet animated:YES completion:nil];
 +}
 +
++// What the buttons of a row of Spotify's do, by name.
++static UIMenu *buttonMenu(NSDictionary *item, UIView *from) {
++    void (^press)(NSUInteger, UIView *) = item[SGROwnPress];
++    NSMutableArray *all = [NSMutableArray array];
++    __weak UIView *anchor = from;
++    [(NSArray *)item[SGROwnButtons] enumerateObjectsUsingBlock:^(NSDictionary *button, NSUInteger index, BOOL *stop) {
++        UIImage *image = button[SGROwnSymbol] ? [UIImage systemImageNamed:button[SGROwnSymbol]] : nil;
++        [all addObject:[UIAction actionWithTitle:button[SGROwnWord] image:image identifier:nil handler:^(UIAction *action) { press(index, anchor); }]];
++    }];
++    return all.count && press ? [UIMenu menuWithChildren:all] : nil;
++}
++
 +UIMenu *SGROwnMenu(NSDictionary *item, UIView *from) {
++    if (item[SGROwnButtons]) return buttonMenu(item, from);
 +    NSString *uri = item[SGRExploreURI], *kind = SGROwnKind(uri);
 +    if (!kind) return nil;
 +    BOOL person = [@[@"artist", @"user"] containsObject:kind], show = [kind isEqual:@"show"];
@@ -11890,6 +12100,9 @@ index 00000000..236d85d7
 +    UILabel *_number, *_title, *_by, *_time, *_badge;
 +    UIImageView *_sound, *_arrow;
 +    NSString *_uri;
++    NSMutableArray<UIButton *> *_theirs;
++    NSUInteger _shown;
++    NSDictionary *_item;
 +}
 ++ (CGFloat)height { return kRowTall; }
 +- (instancetype)initWithStyle:(UITableViewCellStyle)style reuseIdentifier:(NSString *)identifier {
@@ -11931,7 +12144,41 @@ index 00000000..236d85d7
 +    [host addSubview:_more];
 +    return self;
 +}
++// The last of a row's buttons, in its order; the others are in the menu of a long press.
++- (void)showButtons:(NSArray<NSDictionary *> *)buttons {
++    _shown = MIN(buttons.count, kMostButtons);
++    if (!_theirs) _theirs = [NSMutableArray array];
++    while (_theirs.count < _shown) {
++        UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
++        NSUInteger place = _theirs.count;
++        __weak SGROwnRow *weakSelf = self;
++        __weak UIButton *weakButton = button;
++        [button addAction:[UIAction actionWithHandler:^(UIAction *action) {
++            SGROwnRow *row = weakSelf;
++            void (^press)(NSUInteger, UIView *) = row ? row->_item[SGROwnPress] : nil;
++            NSUInteger count = row ? [row->_item[SGROwnButtons] count] : 0;
++            if (press && place < row->_shown) press(count - row->_shown + place, weakButton);
++        }] forControlEvents:UIControlEventTouchUpInside];
++        button.tintColor = SGROwnInk(0.8);
++        button.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
++        [button setTitleColor:SGROwnInk(0.9) forState:UIControlStateNormal];
++        button.imageView.contentMode = UIViewContentModeScaleAspectFit;
++        [self.contentView addSubview:button];
++        [_theirs addObject:button];
++    }
++    for (NSUInteger i = 0; i < _theirs.count; i++) {
++        _theirs[i].hidden = i >= _shown;
++        if (i >= _shown) continue;
++        NSDictionary *one = buttons[buttons.count - _shown + i];
++        UIImage *image = one[SGROwnSymbol] ? [UIImage systemImageNamed:one[SGROwnSymbol] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightMedium]]
++                                           : [one[SGROwnPicture] imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
++        [_theirs[i] setImage:image forState:UIControlStateNormal];
++        [_theirs[i] setTitle:image ? nil : one[SGROwnWord] forState:UIControlStateNormal];
++        _theirs[i].accessibilityLabel = [NSString stringWithFormat:@"%@, %@", one[SGROwnWord], _title.text ?: @""];
++    }
++}
 +- (void)show:(NSDictionary *)item number:(NSUInteger)number {
++    _item = item;
 +    NSString *uri = item[SGRExploreURI], *kind = SGROwnKind(uri);
 +    _uri = [uri copy];
 +    BOOL song = [kind isEqual:@"track"] || [kind isEqual:@"episode"], round = [kind isEqual:@"artist"] || [kind isEqual:@"user"] || item[SGROwnRound];
@@ -11970,7 +12217,8 @@ index 00000000..236d85d7
 +    _by.text = by;
 +    _time.text = song ? SGROwnTime(item[SGRExploreLength]) : nil;
 +    _badge.hidden = !item[SGRExploreExplicit];
-+    _arrow.hidden = song || !item;
++    [self showButtons:item[SGROwnButtons]];
++    _arrow.hidden = song || !item || _shown;
 +    _more.hidden = !song;
 +    __weak SGROwnRow *weakSelf = self;
 +    // Made when it is opened: a list of thousands makes none it does not need.
@@ -11999,6 +12247,15 @@ index 00000000..236d85d7
 +    put(_number, at(margin - 4, middle - 10, 32, 20));
 +    put(_sound, numbered ? at(margin - 4, middle - 16, 32, 32) : at(margin, middle - kRowCover / 2, kRowCover, kRowCover));
 +    put(_more, at(end, middle - kMoreSide / 2, kMoreSide, kMoreSide));
++    if (_shown) {
++        end = wide - 8;
++        for (NSUInteger i = _shown; i-- > 0;) {
++            UIButton *button = _theirs[i];
++            CGFloat side = button.currentTitle.length ? MIN(kMostWord, ceil(button.titleLabel.intrinsicContentSize.width) + 16) : kButtonSide;
++            end -= side;
++            put(button, at(end, middle - kMoreSide / 2, side, kMoreSide));
++        }
++    }
 +    put(_arrow, at(wide - margin - 14, middle - 10, 14, 20));
 +    CGFloat time = _time.text.length ? ceil(_time.intrinsicContentSize.width) + 2 : 0;
 +    put(_time, at(end - time, middle - 9, time, 18));
