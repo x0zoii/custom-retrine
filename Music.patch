@@ -767,10 +767,10 @@ index 2e461324..bb9e137c 100644
 -"CFBundleDisplayName" = "在 Retrine 中打开";
 +"CFBundleDisplayName" = "在 uxvify 中打开";
 diff --git a/scripts/strings-allow.txt b/scripts/strings-allow.txt
-index 9ec33258..eb41ad4e 100644
+index 9ec33258..cc9d4928 100644
 --- a/scripts/strings-allow.txt
 +++ b/scripts/strings-allow.txt
-@@ -10,4 +10,52 @@ App/About/Licenses.m	spoti.pw
+@@ -10,4 +10,53 @@ App/About/Licenses.m	spoti.pw
  WDL
  EeveeSpotify
  AutoEq
@@ -823,6 +823,7 @@ index 9ec33258..eb41ad4e 100644
 +Redesigned/Own/OwnTabs.m	Artist
  App/About/Licenses.m	Oxify
 +Redesigned/Player/PlayerField.x	ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789
++Redesigned/Pages/AccountSheet.x	View profile
 diff --git a/tweak/Sources/App/About/AboutSettings.m b/tweak/Sources/App/About/AboutSettings.m
 index 63c2a79b..553146a0 100644
 --- a/tweak/Sources/App/About/AboutSettings.m
@@ -1157,10 +1158,10 @@ index 77024431..30d2b14f 100644
      _title.adjustsFontSizeToFitWidth = YES;
      _title.minimumScaleFactor = 0.6;
 diff --git a/tweak/Sources/App/ModSettings.x b/tweak/Sources/App/ModSettings.x
-index 5d672c62..64494da3 100644
+index 5d672c62..281ecc4a 100644
 --- a/tweak/Sources/App/ModSettings.x
 +++ b/tweak/Sources/App/ModSettings.x
-@@ -1,16 +1,19 @@
+@@ -1,16 +1,20 @@
 -// Settings: a Mod Settings row at the end of Spotify's settings list opens the mod's own page, its rows
 -// grouped by purpose under six headings, below any signing or environment warnings. The
 -// same row leads the side drawer's list (trees/test6.txt), above Your plan, so the page is a tap from
@@ -1187,11 +1188,12 @@ index 5d672c62..64494da3 100644
 +#import "Redesigned/Explore/ExplorePage.h"
 +#import "Redesigned/Own/OwnPage.h"
 +#import "Redesigned/Own/OwnSheet.h"
++#import "Shared/ContextMenu/SGMenuPageURI.h"
 +#import "Shared/Navigation/Links.h"
  #import "Core/SGCore.h"
  #import "Core/SGPowerMode.h"
  #import "Settings/SGPage.h"
-@@ -25,6 +28,9 @@
+@@ -25,6 +29,9 @@
  #import "Redesigned/Search/SearchKeyboard.h"
  #import "Redesigned/Kit/SGRAccent.h"
  #import "Redesigned/Pages/SGRDrawer.h"
@@ -1201,7 +1203,7 @@ index 5d672c62..64494da3 100644
  #import "Settings/SGPageTheme.h"
  #import "Redesigned/Player/Player.h"
  #import "Redesigned/Player/PlayerBackgroundSheet.h"
-@@ -47,6 +53,7 @@
+@@ -47,6 +54,7 @@
  #import "Shared/ListeningStats/ListeningStats.h"
  #import "Shared/HeadGestures/HeadGestures.h"
  #import "Shared/Player/PlayerSettings.h"
@@ -1209,7 +1211,7 @@ index 5d672c62..64494da3 100644
  #import "Shared/Player/DJQueue.h"
  #import "Shared/Sing/Sing.h"
  #if SG_CLOVER
-@@ -75,27 +82,31 @@
+@@ -75,27 +83,31 @@
  #import "Redesigned/Artist/Artist.h"
  #import "Redesigned/Playlist/Playlist.h"
  #import "Pages.h"
@@ -1259,7 +1261,7 @@ index 5d672c62..64494da3 100644
  }
  
  // Each part of Spotify on a tile of its own color, as Settings lists its own, so a row is found by its color.
-@@ -229,62 +240,115 @@ static NSArray *canonicalPlace(NSArray *place) {
+@@ -229,62 +241,115 @@ static NSArray *canonicalPlace(NSArray *place) {
  @end
  #endif
  
@@ -1419,7 +1421,7 @@ index 5d672c62..64494da3 100644
      // A build the lock screen cannot open leads the page, above the tweaks: it is the one thing here
      // that no switch can put right, and it is worth reading before anything else.
      SGModRow *signing = SGSigningWarningRow();
-@@ -312,8 +376,37 @@ static SGRootSettingsPage *modSettingsPage(void) {
+@@ -312,8 +377,37 @@ static SGRootSettingsPage *modSettingsPage(void) {
          SGKeyOptimizeLowPower);
      power.changed = ^(BOOL on) { refreshOptimizedMode(); };
      SGWithTile(power, @"battery.75percent", look);
@@ -1457,7 +1459,7 @@ index 5d672c62..64494da3 100644
          SGMusicPresetRow(),
          foundBy(layout, SGRKeyHomeLayout, [layouts componentsJoinedByString:@" "]),
          foundByLook(looked, pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill", look, ^UIViewController *{ return SGAppearancePage(); }),
-@@ -419,9 +512,6 @@ static SGRootSettingsPage *modSettingsPage(void) {
+@@ -419,9 +513,6 @@ static SGRootSettingsPage *modSettingsPage(void) {
          if (SGEnabled(SGKeyLoadAhead)) return SGL(@"settings.load_ahead.title", @"Load ahead");
          return nil; // No master switch: a timer or blocked song can still be in effect.
      };
@@ -1467,7 +1469,7 @@ index 5d672c62..64494da3 100644
  
      SGModRow *lock = foundBy(pageRow(SGL(@"settings.main.lock_screen.title", @"Lock screen"), @"lock.iphone", SGColorRGB(0x32ADE6), ^UIViewController *{ return SGLockScreenWidgetPage(); }),
          namedFor(@"lockscreen"), SGL(@"settings.search.lock_screen.keywords", @"lock screen wallpaper moving artwork lyrics widget"));
-@@ -516,15 +606,36 @@ static SGRootSettingsPage *modSettingsPage(void) {
+@@ -516,15 +607,36 @@ static SGRootSettingsPage *modSettingsPage(void) {
              foundBy(pageRow(SGL(@"settings.main.labs.title", @"Labs"), @"testtube.2", UIColor.systemGreenColor, ^UIViewController *{ return SGLabsPage(); }),
                      namedFor(@"labs"),
                      SGL(@"settings.search.labs.keywords", @"experimental experiments flags")),
@@ -1508,7 +1510,7 @@ index 5d672c62..64494da3 100644
      page.searchable = YES;
      SGSettingsIndexMovesWith(page, ^NSArray *(NSArray *place) { return canonicalPlace(place); });
      // The page can stay open as Redesigned UI is flipped and the root is not rebuilt (the restart can be put off), so
-@@ -535,201 +646,215 @@ static SGRootSettingsPage *modSettingsPage(void) {
+@@ -535,201 +647,215 @@ static SGRootSettingsPage *modSettingsPage(void) {
      return page;
  }
  
@@ -1892,10 +1894,20 @@ index 5d672c62..64494da3 100644
  static BOOL isSettingsRoot(UIViewController *list) {
      for (UIViewController *page in list.navigationController.viewControllers) {
          UIViewController *found = settingsListIn(page, list.class);
-@@ -738,94 +863,78 @@ static BOOL isSettingsRoot(UIViewController *list) {
+@@ -738,94 +864,88 @@ static BOOL isSettingsRoot(UIViewController *list) {
      return YES;
  }
  
++// A list of this class in a sheet of Spotify's, or under an address that is not the settings': not them, whatever it looks like.
++static BOOL otherList(UIViewController *list) {
++    if (!SGRMixSettings() || !SGROwnOn()) return NO;
++    for (UIViewController *up = list; up; up = up.parentViewController) {
++        NSString *uri = SGRPageURI(up, @"spt_pageURI") ?: SGRPageURI(up, @"URI");
++        if (uri) return ![uri isEqual:@"spotify:settings"] && ![uri isEqual:@"spotify:internal:settings"];
++    }
++    return !list.navigationController;
++}
++
 +// Spotify shares this controller across settings. Refresh a quality list once per picker change.
 +static void refreshQualityList(UIViewController *owner, UICollectionView *list) {
 +    static char refreshedKey;
@@ -1957,7 +1969,7 @@ index 5d672c62..64494da3 100644
 +    // Manage Defaults, in the Saved in sheet, is a list of this class too.
 +    for (UIView *view = owner.view.superview; view; view = view.superview) if (SGClassNamed(view.class, @"ATPContainerView")) return;
 +    // On a sheet's stack the page under it is the mod's, and the first of Spotify's there is one of the rows' own.
-+    BOOL root = (!owner.navigationController || owner.navigationController != SGROwnSheetNow().stack) && isSettingsRoot(owner);
++    BOOL root = (!owner.navigationController || owner.navigationController != SGROwnSheetNow().stack) && isSettingsRoot(owner) && !otherList(owner);
 +    for (UIView *view in owner.view.subviews) {
 +        if (![view isKindOfClass:UICollectionView.class] || view.bounds.size.width < 200) continue;
 +        UICollectionView *list = (UICollectionView *)view;
@@ -2043,7 +2055,7 @@ index 5d672c62..64494da3 100644
  }
  %end
  
-@@ -843,6 +952,4 @@ static SGModSettingsRow *attachDrawerRow(UICollectionView *list) {
+@@ -843,6 +963,4 @@ static SGModSettingsRow *attachDrawerRow(UICollectionView *list) {
      %init;
      SGRequireClasses(@[@"_TtC21Settings_PlatformImpl26SettingsListViewController", @"_TtC23SideDrawer_ListPageImpl18ListViewController"]);
      SGRegisterPages();
@@ -2245,10 +2257,10 @@ index 00000000..b88463d7
 +void SGSettingsPressed(NSString *title);
 diff --git a/tweak/Sources/App/SpotifyPages.m b/tweak/Sources/App/SpotifyPages.m
 new file mode 100644
-index 00000000..b6423e96
+index 00000000..88e7dea1
 --- /dev/null
 +++ b/tweak/Sources/App/SpotifyPages.m
-@@ -0,0 +1,657 @@
+@@ -0,0 +1,827 @@
 +#import "SpotifyPages.h"
 +#import "Core/SGCore.h"
 +#import "Core/SGViewTree.h"
@@ -2266,11 +2278,12 @@ index 00000000..b6423e96
 +
 +#pragma mark - a part of Spotify's page
 +
-+typedef NS_ENUM(NSInteger, SGPartKind) { SGPartHeading, SGPartNote, SGPartSwitch, SGPartChoice, SGPartSlider, SGPartRow, SGPartButton };
++typedef NS_ENUM(NSInteger, SGPartKind) { SGPartHeading, SGPartGroup, SGPartNote, SGPartSwitch, SGPartChoice, SGPartSlider, SGPartRow, SGPartButton };
 +
 +@interface SGSettingsPart : NSObject
 +@property (nonatomic) SGPartKind kind;
 +@property (nonatomic, copy) NSString *title, *by, *value, *key;   // `key` tells it from the others of its page, time after time
++@property (nonatomic, copy) NSString *group;   // the setting it is one answer to, where a cell holds several of them
 +@property (nonatomic) BOOL on, enabled, leads;
 +@property (nonatomic) float number, least, most;
 +@property (nonatomic, weak) UIView *unit, *control;   // the cell, and what is pressed in it
@@ -2287,7 +2300,15 @@ index 00000000..b6423e96
 +}
 +
 +static NSString *trimmed(NSString *text) {
-+    NSString *bare = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
++    // A drawing among the words, the lock before "Premium" among them, is a character of its own.
++    static NSCharacterSet *air;
++    if (!air) {
++        NSMutableCharacterSet *all = [NSCharacterSet.whitespaceAndNewlineCharacterSet mutableCopy];
++        [all addCharactersInString:@"\uFFFC\u200B\u200E\u200F\u2060\uFEFF"];
++        [all addCharactersInRange:NSMakeRange(0xE000, 0x1900)];
++        air = [all copy];
++    }
++    NSString *bare = [text stringByTrimmingCharactersInSet:air];
 +    return bare.length ? bare : nil;
 +}
 +
@@ -2322,8 +2343,126 @@ index 00000000..b6423e96
 +}
 +
 +static BOOL saysSelected(UIView *unit) {
-+    return SGFirstView(unit, ^BOOL(UIView *view) { return (view.accessibilityTraits & UIAccessibilityTraitSelected) != 0; }) != nil ||
++    return SGFirstView(unit, ^BOOL(UIView *view) {
++        return (view.accessibilityTraits & UIAccessibilityTraitSelected) != 0 || ([view isKindOfClass:UIControl.class] && ((UIControl *)view).selected);
++    }) != nil ||
 +        (unit.accessibilityTraits & UIAccessibilityTraitSelected) != 0;
++}
++
++#pragma mark several in one cell
++
++// Without those that hold another of them.
++static NSArray<UIView *> *innermost(NSArray<UIView *> *views) {
++    NSMutableArray<UIView *> *kept = [NSMutableArray array];
++    for (UIView *view in views) {
++        BOOL holds = NO;
++        for (UIView *other in views) holds |= other != view && [other isDescendantOfView:view];
++        if (!holds) [kept addObject:view];
++    }
++    return kept;
++}
++
++// What is pressed for each answer, where one cell holds a setting with all of its answers, as Media quality's do. By the
++// names Spotify gives them, else by what they are; nil for a cell that is one row.
++static NSArray<UIView *> *answersIn(UIView *unit, BOOL choice) {
++    NSMutableArray<UIView *> *buttons = [NSMutableArray array], *rows = [NSMutableArray array], *toggles = [NSMutableArray array],
++        *controls = [NSMutableArray array], *tapped = [NSMutableArray array];
++    SGForEachView(unit, ^(UIView *view) {
++        if (view == unit || view.hidden || view.bounds.size.height < 12) return;
++        NSString *name = view.accessibilityIdentifier;
++        if ([view isKindOfClass:UISwitch.class]) [toggles addObject:view];
++        else if ([name hasSuffix:@".ListRowButton"]) [buttons addObject:view];
++        else if ([name hasSuffix:@".ListRow"] && ![name containsString:@"Heading"] && ![name containsString:@"Header"]) [rows addObject:view];
++        else if (view.bounds.size.width < unit.bounds.size.width * 0.5) return;
++        else if ([view isKindOfClass:UIControl.class] && ![name hasPrefix:@"Encore.Button"]) [controls addObject:view];
++        else for (UIGestureRecognizer *each in view.gestureRecognizers) if ([each isKindOfClass:UITapGestureRecognizer.class]) {
++            [tapped addObject:view];
++            break;
++        }
++    });
++    for (NSArray<UIView *> *some in choice ? @[buttons, rows, controls, tapped] : @[buttons, toggles]) {
++        NSArray<UIView *> *each = innermost(some);
++        if (each.count > 1) return each;
++    }
++    return nil;
++}
++
++// The widest view around an answer's button with no other answer in it.
++static UIView *aroundOnly(UIView *button, NSArray<UIView *> *all, UIView *unit) {
++    UIView *root = button;
++    while (root.superview && root.superview != unit) {
++        for (UIView *other in all) if (other != button && [other isDescendantOfView:root.superview]) return root;
++        root = root.superview;
++    }
++    return root;
++}
++
++static NSArray<SGSettingsPart *> *answersOf(UIView *unit, NSArray<UIView *> *buttons, NSArray<UILabel *> *labels, BOOL choice) {
++    buttons = [buttons sortedArrayUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
++        CGFloat one = CGRectGetMidY([a convertRect:a.bounds toView:unit]), other = CGRectGetMidY([b convertRect:b.bounds toView:unit]);
++        return one == other ? NSOrderedSame : one < other ? NSOrderedAscending : NSOrderedDescending;
++    }];
++    NSMutableArray<UIView *> *roots = [NSMutableArray array];
++    for (UIView *button in buttons) [roots addObject:aroundOnly(button, buttons, unit)];
++    // Whose a view is: of the answer it is inside of, or of the one it lies over.
++    NSUInteger (^owner)(UIView *) = ^NSUInteger(UIView *view) {
++        CGRect frame = [view convertRect:view.bounds toView:unit];
++        CGPoint middle = CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame));
++        for (NSUInteger i = 0; i < roots.count; i++) if ([view isDescendantOfView:roots[i]]) return i;
++        for (NSUInteger i = 0; i < roots.count; i++) {
++            CGRect band = [roots[i] convertRect:roots[i].bounds toView:unit];
++            if (middle.y >= CGRectGetMinY(band) && middle.y <= CGRectGetMaxY(band)) return i;
++        }
++        return NSNotFound;
++    };
++    NSMutableArray<NSMutableArray<UILabel *> *> *said = [NSMutableArray array];
++    for (NSUInteger i = 0; i < buttons.count; i++) [said addObject:[NSMutableArray array]];
++    NSMutableArray<UILabel *> *lead = [NSMutableArray array];
++    for (UILabel *label in labels) {
++        NSUInteger whose = owner(label);
++        [whose == NSNotFound ? lead : said[whose] addObject:label];
++    }
++    NSMutableIndexSet *drawn = [NSMutableIndexSet indexSet];
++    SGForEachView(unit, ^(UIView *view) {
++        if (!drawnIcon(view, unit)) return;
++        NSUInteger whose = owner(view);
++        if (whose != NSNotFound) [drawn addIndex:whose];
++    });
++    NSMutableArray<SGSettingsPart *> *all = [NSMutableArray array];
++    SGSettingsPart *head = [SGSettingsPart new];
++    head.kind = SGPartGroup;
++    head.unit = unit;
++    head.enabled = YES;
++    wordsInto(head, lead, unit);
++    if (head.title) [all addObject:head];
++    for (NSUInteger i = 0; i < buttons.count; i++) {
++        SGSettingsPart *part = [SGSettingsPart new];
++        part.unit = unit;
++        part.group = head.title ?: @"";
++        part.control = buttons[i];
++        wordsInto(part, said[i], unit);
++        if (!part.title) part.title = trimmed(buttons[i].accessibilityLabel) ?: trimmed(roots[i].accessibilityLabel);
++        if (!part.title) continue;
++        UISwitch *toggle = (UISwitch *)SGFirstView(roots[i], ^BOOL(UIView *view) { return [view isKindOfClass:UISwitch.class]; });
++        UIControl *control = [buttons[i] isKindOfClass:UIControl.class] ? (UIControl *)buttons[i] : nil;
++        part.enabled = !control || control.enabled;
++        if (toggle) {
++            part.kind = SGPartSwitch;
++            part.on = toggle.isOn;
++            part.enabled &= toggle.enabled;
++            part.value = nil;
++        } else if (choice) {
++            part.kind = SGPartChoice;
++            part.on = saysSelected(roots[i]);
++            part.leads = [drawn containsIndex:i];
++            if (part.value) part.by = part.by ? [NSString stringWithFormat:@"%@\n%@", part.value, part.by] : part.value;
++        } else {
++            part.kind = SGPartRow;
++            part.leads = [drawn containsIndex:i];
++        }
++        [all addObject:part];
++    }
++    return all;
 +}
 +
 +// The parts of one cell or heading. `unfit` is set when it holds what no row stands for.
@@ -2346,6 +2485,10 @@ index 00000000..b6423e96
 +        if ([view isKindOfClass:UIControl.class] && [view.accessibilityIdentifier hasPrefix:@"Encore.Button"] && view.bounds.size.width > 72) [buttons addObject:view];
 +    });
 +    NSMutableArray<UILabel *> *labels = [SGRGroupLabels(unit) mutableCopy];
++    NSArray<UIView *> *answers = slider ? nil : answersIn(unit, choice);
++    if (answers) return answersOf(unit, answers, labels, choice);
++    // All of its answers in one and nothing to press each by: better as Spotify has it than as one long row.
++    if (choice && labels.count > 4) *unfit = YES;
 +    UIControl *press = SGSettingsRowButton(unit);
 +    if (press) [buttons removeAllObjects];
 +    for (UILabel *label in labels.copy) for (UIView *button in buttons) if ([label isDescendantOfView:button]) [labels removeObject:label];
@@ -2542,6 +2685,7 @@ index 00000000..b6423e96
 +    NSUInteger _ticks, _unfit;
 +    NSArray<SGSettingsPart *> *_parts;
 +    NSMutableDictionary<NSString *, SGSettingsPart *> *_byKey;
++    NSMutableDictionary<NSString *, NSString *> *_picked;   // the answer pressed last, by its setting
 +    NSMutableDictionary<NSString *, NSNumber *> *_held;   // a slider's number while a finger has it
 +    NSString *_shape, *_state;
 +    UIActivityIndicatorView *_wait;
@@ -2553,6 +2697,7 @@ index 00000000..b6423e96
 +    _theirs = theirs;
 +    _byKey = [NSMutableDictionary dictionary];
 +    _held = [NSMutableDictionary dictionary];
++    _picked = [NSMutableDictionary dictionary];
 +    sg_pressed = nil;
 +    return self;
 +}
@@ -2644,7 +2789,7 @@ index 00000000..b6423e96
 +    NSMutableDictionary<NSString *, NSNumber *> *seen = [NSMutableDictionary dictionary];
 +    for (UIView *unit in unitsOf(list)) {
 +        for (SGSettingsPart *part in partsOf(unit, unfit)) {
-+            NSString *name = [NSString stringWithFormat:@"%ld|%@", (long)part.kind, part.title];
++            NSString *name = [NSString stringWithFormat:@"%ld|%@|%@", (long)part.kind, part.group ?: @"", part.title];
 +            NSUInteger count = seen[name].unsignedIntegerValue;
 +            seen[name] = @(count + 1);
 +            part.key = [NSString stringWithFormat:@"%@|%lu", name, (unsigned long)count];
@@ -2654,12 +2799,26 @@ index 00000000..b6423e96
 +        if (*unfit) break;
 +    }
 +    // Spotify says which choice is taken to those who listen to the page; where it does not, the one with the check is it.
-+    BOOL told = NO;
-+    for (SGSettingsPart *part in parts) told |= part.kind == SGPartChoice && part.on;
++    // Each setting by itself: one with its answers in a cell of their own has one of them on.
++    NSMutableDictionary<NSString *, NSMutableArray<SGSettingsPart *> *> *sets = [NSMutableDictionary dictionary];
 +    for (SGSettingsPart *part in parts) {
 +        if (part.kind != SGPartChoice) continue;
-+        if (!told) part.on = part.leads;
-+        part.leads = NO;
++        NSString *set = part.group ?: @"";
++        if (!sets[set]) sets[set] = [NSMutableArray array];
++        [sets[set] addObject:part];
++    }
++    for (NSString *set in sets) {
++        NSUInteger told = 0, drawn = 0;
++        for (SGSettingsPart *part in sets[set]) {
++            told += part.on;
++            drawn += part.leads;
++        }
++        BOOL whole = set.length > 0;
++        NSString *picked = whole ? _picked[set] : nil;
++        for (SGSettingsPart *part in sets[set]) {
++            if (!told) part.on = whole && drawn != 1 ? [part.key isEqual:picked] : part.leads;
++            part.leads = NO;
++        }
 +    }
 +    return parts;
 +}
@@ -2673,7 +2832,7 @@ index 00000000..b6423e96
 +    BOOL unfit = NO, whole = YES;
 +    NSArray<SGSettingsPart *> *parts = [self readParts:&unfit whole:&whole];
 +    NSUInteger settings = 0;
-+    for (SGSettingsPart *part in parts) settings += part.kind != SGPartHeading && part.kind != SGPartNote;
++    for (SGSettingsPart *part in parts) settings += part.kind != SGPartHeading && part.kind != SGPartNote && part.kind != SGPartGroup;
 +    if (unfit) {
 +        // Twice, for what stands there only while the page fills.
 +        if (++_unfit > 2) [self leaveToTheirs];
@@ -2760,8 +2919,8 @@ index 00000000..b6423e96
 +        if (toggle.allControlEvents & UIControlEventValueChanged) {
 +            [toggle setOn:on animated:NO];
 +            [toggle sendActionsForControlEvents:UIControlEventValueChanged];
-+        } else if (!SGRFire(toggle)) choose(part.unit);
-+    } else if (!SGRFire((UIControl *)control)) choose(part.unit);
++        } else if (!SGRFire(toggle) && !part.group) choose(part.unit);
++    } else if (!SGRFire((UIControl *)control) && !part.group) choose(part.unit);
 +}
 +
 +- (void)press:(NSString *)key {
@@ -2777,6 +2936,19 @@ index 00000000..b6423e96
 +    if (part.kind == SGPartRow) SGSettingsPressed(part.title);
 +    [self lively];
 +    _quietUntil = uptime() + 0.15;
++    if (part.group) {
++        // The check goes to it at once. Spotify has the last word: what it did not take is read back as it was.
++        if (part.kind == SGPartChoice) {
++            _picked[part.group] = key;
++            for (SGSettingsPart *each in _byKey.allValues)
++                if (each.kind == SGPartChoice && [each.group isEqual:part.group]) each.on = [each.key isEqual:key];
++            _quietUntil = uptime() + 0.5;
++            _state = nil;
++            [self.tableView reloadData];
++        }
++        if (![part.control isKindOfClass:UIControl.class] || !SGRFire((UIControl *)part.control)) SGRActivate(part.control);
++        return;
++    }
 +    BOOL fired = [part.control isKindOfClass:UIControl.class] && SGRFire((UIControl *)part.control);
 +    if (!fired && !choose(part.unit)) SGRActivate(part.control ?: part.unit);
 +    if (!fired || part.kind != SGPartRow || !part.leads) return;
@@ -2870,8 +3042,18 @@ index 00000000..b6423e96
 +        [notes removeAllObjects];
 +        title = nil;
 +    };
++    NSString *group = nil;   // whose answers the rows are now
 +    for (SGSettingsPart *part in parts) {
-+        if (part.kind == SGPartHeading) {
++        // A setting with its answers is a card of its own, its name over them and what Spotify says of it under them.
++        if (part.kind == SGPartGroup || (group && ![part.group isEqual:group])) {
++            finish();
++            group = nil;
++        }
++        if (part.kind == SGPartGroup) {
++            title = part.title;
++            if (part.by) [notes addObject:part.by];
++            group = part.title;
++        } else if (part.kind == SGPartHeading) {
 +            finish();
 +            // The page's own name over its rows is in the bar already.
 +            title = [part.title isEqual:self.title] ? nil : part.title;
@@ -9944,18 +10126,20 @@ index e6662c4b..f56cd356 100644
          }
          return made;
 diff --git a/tweak/Sources/Redesigned/Library/LibraryMenu.m b/tweak/Sources/Redesigned/Library/LibraryMenu.m
-index 51173fbc..edac0f4d 100644
+index 51173fbc..3846ec27 100644
 --- a/tweak/Sources/Redesigned/Library/LibraryMenu.m
 +++ b/tweak/Sources/Redesigned/Library/LibraryMenu.m
-@@ -18,6 +18,7 @@
+@@ -18,7 +18,9 @@
  // what was read once may no longer be so. The menu names the order only while the row is on screen to read it from.
  #import "Core/SGCore.h"
  #import "Redesigned/Kit/SGRKit.h"
 +#import "Redesigned/Kit/SGRAppleMusic.h"
  #import "Library.h"
++#import "Redesigned/Own/OwnPage.h"
  #import "Redesigned/Theme/SGRTheme.h"
  #import "Shared/Account/SGAccountScope.h"
-@@ -34,6 +35,8 @@ static char kChipsKey, kSortSeenKey, kViewSeenKey, kFailedKey, kFilterRestoredKe
+ 
+@@ -34,6 +36,8 @@ static char kChipsKey, kSortSeenKey, kViewSeenKey, kFailedKey, kFilterRestoredKe
  // On the chips' collection: whether a filter of theirs could be cleared at the page's last look. On the list: the
  // identifier of the sort row's control to fire once the list is back at its top.
  static char kClearableKey, kPendingKey, kRestoringKey, kSyncQueuedKey;
@@ -9964,7 +10148,7 @@ index 51173fbc..edac0f4d 100644
  // On the header: the menu button.
  static char kButtonKey;
  // On the chips' collection: our Singles chip and the offsets between which the same chips are on screen. On the cell of Spotify's Albums chip: that
-@@ -85,6 +88,11 @@ static UIView *liveIn(UIView *root, BOOL (^match)(UIView *)) {
+@@ -85,6 +89,11 @@ static UIView *liveIn(UIView *root, BOOL (^match)(UIView *)) {
      return nil;
  }
  
@@ -9976,7 +10160,7 @@ index 51173fbc..edac0f4d 100644
  static UIView *liveControl(UIView *root, NSString *identifier) {
      return liveIn(root, ^BOOL(UIView *view) {
          return [view.accessibilityIdentifier isEqualToString:identifier];
-@@ -133,7 +141,7 @@ static void themeControl(UIView *control, BOOL chip, BOOL selected) {
+@@ -133,7 +142,7 @@ static void themeControl(UIView *control, BOOL chip, BOOL selected) {
  
  static void themeChips(UICollectionView *chips) {
      for (UICollectionViewCell *cell in chips.visibleCells) {
@@ -9985,7 +10169,7 @@ index 51173fbc..edac0f4d 100644
          themeControl(cell, YES, !clear && selectedChip(cell));
      }
  }
-@@ -256,7 +264,7 @@ void SGRLibraryThemeList(UIView *list) {
+@@ -256,7 +265,7 @@ void SGRLibraryThemeList(UIView *list) {
  
  static BOOL filterOn(UICollectionView *chips) {
      for (UICollectionViewCell *cell in chips.visibleCells) {
@@ -9994,7 +10178,7 @@ index 51173fbc..edac0f4d 100644
          if (selectedChip(cell)) return YES;
      }
      return NO;
-@@ -268,14 +276,14 @@ static void laySingles(UICollectionView *chips);
+@@ -268,14 +277,14 @@ static void laySingles(UICollectionView *chips);
  
  static UICollectionViewCell *clearChipIn(UICollectionView *chips) {
      for (UICollectionViewCell *cell in chips.visibleCells) {
@@ -10011,7 +10195,7 @@ index 51173fbc..edac0f4d 100644
          // Singles is no chip of Spotify's to choose again: Downloaded, chosen beside it, is what is remembered.
          if (!selectedChip(cell) || objc_getAssociatedObject(cell, &kSinglesTitleKey)) continue;
          NSString *title = SGRLibraryNormalizedFilterTitle(shownText(cell));
-@@ -316,7 +324,7 @@ void SGRLibraryRestoreSavedFilter(UIView *page, UIView *filters) {
+@@ -316,7 +325,7 @@ void SGRLibraryRestoreSavedFilter(UIView *page, UIView *filters) {
      }
      if (objc_getAssociatedObject(page, &kRestoringKey)) return;
      for (UICollectionViewCell *cell in chips.visibleCells) {
@@ -10020,7 +10204,7 @@ index 51173fbc..edac0f4d 100644
          NSString *candidate = shownText(cell) ?: readOut(cell);
          if (!SGRLibraryFilterMatches(saved, candidate)) continue;
          NSIndexPath *path = [chips indexPathForCell:cell];
-@@ -464,12 +472,21 @@ static BOOL atTop(UIScrollView *list) {
+@@ -464,12 +473,21 @@ static BOOL atTop(UIScrollView *list) {
      return list.contentOffset.y <= -list.adjustedContentInset.top + 0.5;
  }
  
@@ -10044,7 +10228,7 @@ index 51173fbc..edac0f4d 100644
      SGRLibraryView target = grid ? SGRLibraryViewGrid : SGRLibraryViewList;
      UIView *sort = liveControl(page, kSortID);
      if (currentView(page, sort) != target) {
-@@ -479,6 +496,115 @@ static void activateRow(UIView *page, UIView *control, NSString *identifier) {
+@@ -479,6 +497,115 @@ static void activateRow(UIView *page, UIView *control, NSString *identifier) {
      objc_setAssociatedObject(page, &kLayoutSyncedKey, @(grid), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
  }
  
@@ -10160,7 +10344,7 @@ index 51173fbc..edac0f4d 100644
  // Fires the sort row's control `identifier`: in place while the row is on screen. The list reuses the row away once
  // it scrolls out of sight, so a row not on screen is brought back the way the user would bring it back: the list
  // scrolls to its top, in sight, and stays there, and the control fires once it is (SGRLibraryCollectionLaidOut), so
-@@ -546,6 +672,19 @@ void SGRLibraryCollectionLaidOut(UICollectionView *view) {
+@@ -546,6 +673,19 @@ void SGRLibraryCollectionLaidOut(UICollectionView *view) {
      }
      NSNumber *was = objc_getAssociatedObject(view, &kClearableKey);
      if (!was) return;
@@ -10180,7 +10364,7 @@ index 51173fbc..edac0f4d 100644
      BOOL now = clearable(view);
      if (now == was.boolValue) return;
      objc_setAssociatedObject(view, &kClearableKey, @(now), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-@@ -559,6 +698,15 @@ static void clearFilter(UIView *page) {
+@@ -559,6 +699,15 @@ static void clearFilter(UIView *page) {
      }
      UICollectionView *chips = chipsIn(filtersOf(page));
      UICollectionViewCell *chip = clearChipIn(chips);
@@ -10196,7 +10380,7 @@ index 51173fbc..edac0f4d 100644
      NSIndexPath *path = chip ? [chips indexPathForCell:chip] : nil;
      id<UICollectionViewDelegate> delegate = chips.delegate;
      if (!path || ![delegate respondsToSelector:@selector(collectionView:didSelectItemAtIndexPath:)]) {
-@@ -568,13 +716,17 @@ static void clearFilter(UIView *page) {
+@@ -568,13 +717,19 @@ static void clearFilter(UIView *page) {
      [delegate collectionView:chips didSelectItemAtIndexPath:path];
  }
  
@@ -10211,12 +10395,14 @@ index 51173fbc..edac0f4d 100644
      if (!page || !page.window) return;
 -    id storedObj = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyLibraryLayout];
 -    if (!SGRLibraryLayoutValid(storedObj)) return;
++    // Under the mod's own Library nobody sees which view it is in, and the button for it can open a sheet of Spotify's.
++    if (SGROwnOn()) return;
 +    id storedObj = wantedLayout(page);
 +    if (!storedObj) return;
      BOOL wantGrid = SGRLibraryLayoutIsGrid(SGRLibraryLayoutFromObject(storedObj));
      NSNumber *synced = objc_getAssociatedObject(page, &kLayoutSyncedKey);
      if (synced && synced.boolValue == wantGrid) return;
-@@ -591,6 +743,13 @@ void SGRLibrarySyncLayoutToggleIfNeeded(UIView *page) {
+@@ -591,6 +746,13 @@ void SGRLibrarySyncLayoutToggleIfNeeded(UIView *page) {
          objc_setAssociatedObject(page, &kLayoutSyncedKey, @(wantGrid), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
          return;
      }
@@ -10230,7 +10416,7 @@ index 51173fbc..edac0f4d 100644
      objc_setAssociatedObject(page, &kLayoutSyncedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
      objc_setAssociatedObject(page, &kSyncQueuedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
      __weak UIView *weakPage = page;
-@@ -599,9 +758,9 @@ void SGRLibrarySyncLayoutToggleIfNeeded(UIView *page) {
+@@ -599,9 +761,9 @@ void SGRLibrarySyncLayoutToggleIfNeeded(UIView *page) {
          if (!owner) return;
          objc_setAssociatedObject(owner, &kSyncQueuedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
          UIScrollView *live = SGRLibraryListIn(owner);
@@ -10242,7 +10428,7 @@ index 51173fbc..edac0f4d 100644
          UIView *button = liveControl(owner, kViewID);
          if (button) activateRow(owner, button, kViewID);
      });
-@@ -1002,7 +1161,34 @@ NSArray<UIMenuElement *> *SGRLibraryMenuElements(UIView *page) {
+@@ -1002,7 +1164,34 @@ NSArray<UIMenuElement *> *SGRLibraryMenuElements(UIView *page) {
          }
      }
  
@@ -10278,7 +10464,7 @@ index 51173fbc..edac0f4d 100644
      if (chip) {
          NSString *spoken = readOut(chip);
          NSString *title = spoken.length ? spoken : SGL(@"settings.library.menu.clear_filter", @"Clear filter");
-@@ -1038,7 +1224,7 @@ UIButton *SGRLibraryMenuButton(UIView *header) {
+@@ -1038,7 +1227,7 @@ UIButton *SGRLibraryMenuButton(UIView *header) {
          button = [UIButton buttonWithType:UIButtonTypeSystem];
          // Spotify's header glyphs are 24pt in their 48pt buttons; a symbol at 20pt draws that size.
          UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightRegular];
@@ -11624,10 +11810,10 @@ index 52938f44..fd7253fa 100644
      watchCard(container.view, frame, radius);
 diff --git a/tweak/Sources/Redesigned/Own/OwnCover.x b/tweak/Sources/Redesigned/Own/OwnCover.x
 new file mode 100644
-index 00000000..154ed861
+index 00000000..38133591
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnCover.x
-@@ -0,0 +1,243 @@
+@@ -0,0 +1,252 @@
 +// Lays the mod's own pages over Spotify's (OwnPage.h). Each of Spotify's pages goes on the stack as ever, so its links, its
 +// tab and the way back stay what they are, and the mod's page covers it in the same pass, before it is drawn.
 +// Threading: main thread only.
@@ -11639,6 +11825,7 @@ index 00000000..154ed861
 +#import "Shared/ContextMenu/SGMenuPageURI.h"
 +#import "Redesigned/Kit/SGRPass.h"
 +#import "Redesigned/Kit/SGRSurface.h"
++#import "Redesigned/Kit/SGRedesign.h"
 +
 +static const int kPageDepth = 5;
 +static const CGFloat kOver = 1000;
@@ -11659,10 +11846,19 @@ index 00000000..154ed861
 +
 +static BOOL isProfile(UIViewController *page, int depth) {
 +    NSString *name = NSStringFromClass(page.class);
-+    if ([name containsString:@"Profile_ProfilePage"]) return YES;
++    if ([name containsString:@"UserProfile_PageImpl"] || [name containsString:@"Profile_ProfilePage"]) return YES;
 +    if ([name containsString:@"Profile_CommonImpl"] && [name hasSuffix:@"ProfileViewController"] && ![name containsString:@"Edit"]) return YES;
 +    if (depth < kPageDepth) for (UIViewController *child in page.childViewControllers) if (isProfile(child, depth + 1)) return YES;
 +    return NO;
++}
++
++// Spotify's page for a listener can come without an address: it is then the one the link named, and from the account sheet
++// it is always the listener's own.
++static NSString *addressOf(UIViewController *page, BOOL root) {
++    NSString *uri = SGRPageURI(page, @"spt_pageURI") ?: SGRPageURI(page, @"URI");
++    if (root || SGROwnIsMe(uri) || !isProfile(page, 0)) return uri;
++    if (SGROwnFromAccount()) return @"spotify:user:self";
++    return [SGROwnKind(uri) isEqual:@"user"] ? uri : SGROwnPersonOpened() ?: uri;
 +}
 +
 +static __weak SGROwnPage *sg_over;   // the one covered last
@@ -11752,7 +11948,7 @@ index 00000000..154ed861
 +    SGROwnPage *own = objc_getAssociatedObject(page, &ownKey);
 +    // The address came after the page did, and there is a better one for it.
 +    if ([own isKindOfClass:SGROwnMirrorPage.class]) {
-+        NSString *late = SGRPageURI(page, @"spt_pageURI") ?: SGRPageURI(page, @"URI");
++        NSString *late = addressOf(page, root);
 +        if (late && ![late isEqual:own.uri] && SGROwnPageFor(late)) {
 +            takeOff(page, own);
 +            own = nil;
@@ -11764,10 +11960,7 @@ index 00000000..154ed861
 +        if (page.viewIfLoaded.window) sg_over = own;
 +        return;
 +    }
-+    NSString *uri = SGRPageURI(page, @"spt_pageURI") ?: SGRPageURI(page, @"URI");
-+    // View profile, in the account sheet: the listener's own page, however Spotify names it.
-+    if (!root && SGROwnFromAccount() && ([[uri componentsSeparatedByString:@"?"].firstObject hasPrefix:@"spotify:user:"] ? [SGROwnKind([uri componentsSeparatedByString:@"?"].firstObject) isEqual:@"user"] : !uri && isProfile(page, 0)))
-+        uri = @"spotify:user:self";
++    NSString *uri = addressOf(page, root);
 +    own = uri ? SGROwnPageFor(uri) : nil;
 +    if (!own && root && (uri = addressByClass(page, 0))) own = SGROwnPageFor(uri);
 +    int verdict = 1;
@@ -11868,6 +12061,8 @@ index 00000000..154ed861
 +%ctor {
 +    if (!SGRedesignedUI() || !SGROwnOn()) return;
 +    %init;
++    // Spotify's own sheet for how its library is laid out: the button for it is on a page the mod's own covers.
++    SGRedesignForceFlags(@"own pages", @{@"ios-feature-yourlibaryx.layout_settings_sheet_enabled": @NO});
 +    SGRPassController(NSClassFromString(@"NavigationUI_SheetImpl.ContainerViewController"), ^(UIViewController *container) { dressPane(container); });
 +    SGRequireClasses(@[@"SPNavigationController"]);
 +}
@@ -12854,10 +13049,10 @@ index 00000000..80f8e2cd
 +}
 diff --git a/tweak/Sources/Redesigned/Own/OwnKinds.h b/tweak/Sources/Redesigned/Own/OwnKinds.h
 new file mode 100644
-index 00000000..65e70d99
+index 00000000..db4504a7
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnKinds.h
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,63 @@
 +// The kinds of page the mod has of its own, for OwnCover.x to choose from.
 +#import "OwnPage.h"
 +
@@ -12865,8 +13060,13 @@ index 00000000..65e70d99
 +@end
 +@interface SGROwnArtistPage : SGROwnPage
 +@end
-+@interface SGROwnUserPage : SGROwnPage      // a listener's profile
++@interface SGROwnUserPage : SGROwnPage      // the profile of another listener
 +@end
++@interface SGROwnProfilePage : SGROwnPage   // the listener's own (OwnProfile.m)
++@end
++// View profile in the account sheet `over` the app: the page goes on the stack under it, and the sheet goes down. NO when
++// there is no stack to put it on.
++BOOL SGROwnProfileOpen(UIViewController *over);
 +@interface SGROwnSavedPage : SGROwnPage     // one kind of what is in the library: albums, artists, podcasts, episodes
 +@end
 +@interface SGROwnPlaylistsPage : SGROwnPage // the playlists, a page of the mod's with none of Spotify's behind it (OwnPlaylists.m)
@@ -12899,6 +13099,8 @@ index 00000000..65e70d99
 +void SGROwnItems(NSArray<NSString *> *uris, NSUInteger most, void (^done)(NSArray<NSDictionary *> *items));
 +// Opens the listener's account: what the picture at the top of Spotify's Home does.
 +void SGROwnAccount(SGROwnPage *page);
++// The stack of the page it was opened from last, nil when that one is gone.
++UINavigationController *SGROwnAccountStack(void);
 +// Whether the account sheet, or the settings, is coming up though nothing asked for it: only the picture on a page of the
 +// mod's does, once for each tap.
 +BOOL SGROwnStrayAccount(void);
@@ -12916,10 +13118,10 @@ index 00000000..65e70d99
 +BOOL SGROwnStraySettings(void);
 diff --git a/tweak/Sources/Redesigned/Own/OwnLists.m b/tweak/Sources/Redesigned/Own/OwnLists.m
 new file mode 100644
-index 00000000..0cd63286
+index 00000000..1c1c2bc0
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnLists.m
-@@ -0,0 +1,821 @@
+@@ -0,0 +1,618 @@
 +#import "OwnKinds.h"
 +#import "Core/SGCore.h"
 +#import "Redesigned/Kit/SGRMotionPolicy.h"
@@ -13496,226 +13698,23 @@ index 00000000..0cd63286
 +
 +#pragma mark - a listener
 +
-+@implementation SGROwnUserPage {
-+    NSDictionary *_who;
-+    SGROwnHead *_top;
-+    SGROwnFigures *_people, *_heard;
-+    SGROwnTrio *_trio;
-+    SGROwnGo *_wrapped;
-+    NSArray<NSDictionary *> *_best;
-+    NSString *_since;
-+    BOOL _counted;
-+    NSUInteger _again;
-+}
++// Somebody else's: the listener's own page is OwnProfile.m.
++@implementation SGROwnUserPage
 +- (void)viewDidLoad {
 +    if (self.theirs) {
 +        SGRExploreRound *dots = [[SGRExploreRound alloc] initWithSymbol:@"ellipsis" size:16 label:SGL(@"menu.more", @"More")];
 +        __weak SGROwnUserPage *weakSelf = self;
 +        [dots addAction:[UIAction actionWithHandler:^(UIAction *action) { [weakSelf press:kDots]; }] forControlEvents:UIControlEventTouchUpInside];
 +        self.barButtons = @[dots];
-+        if ([self isMe]) {
-+            SGRExploreRound *edit = [[SGRExploreRound alloc] initWithSymbol:@"pencil" size:16 label:@"Edit profile"];
-+            [edit addAction:[UIAction actionWithHandler:^(UIAction *action) { SGROwnOpen(@"spotify:edit:profile"); }] forControlEvents:UIControlEventTouchUpInside];
-+            self.barButtons = @[edit, dots];
-+        }
 +    }
 +    [super viewDidLoad];
 +}
-+- (BOOL)isMe { return SGROwnIsMe(self.uri); }
-+// Who to ask Spotify for: a link to the listener's own page need not name them.
-+- (NSString *)asked { return [self isMe] ? SGROwnMe() ?: self.uri : self.uri; }
-+
-+// The listener's own: who they are, who follows, what they have heard, and the way to Wrapped.
-+- (void)showMine:(NSDictionary *)who {
-+    if (_who && [_who isEqual:who]) {
-+        [self ready:YES];
-+        return;
-+    }
-+    _who = who;
-+    self.small = who[SGRExploreTitle];
-+    NSMutableDictionary *plain = [who mutableCopy];
-+    plain[SGRExploreBy] = nil;
-+    _top = [[SGROwnHead alloc] initWithItem:plain line:nil];
-+    _top.round = YES;
-+    _top.play.hidden = _top.shuffle.hidden = _top.save.hidden = YES;
-+    if (!_people) {
-+        _people = [[SGROwnFigures alloc] initWithNames:@[@"Followers", @"Following"]];
-+        _people.gap = 18;
-+        _heard = [[SGROwnFigures alloc] initWithNames:@[@"Hours listened", @"Songs played"]];
-+        NSString *uri = [self asked];
-+        [_people open:^{ SGROwnOpen([uri stringByAppendingString:@":followers"]); } at:0];
-+        [_people open:^{ SGROwnOpen([uri stringByAppendingString:@":following"]); } at:1];
-+        __weak SGROwnUserPage *weakSelf = self;
-+        _wrapped = [[SGROwnGo alloc] initWithText:@"Spotify Wrapped" symbol:@"sparkles" tapped:^{ [weakSelf openWrapped]; }];
-+        _wrapped.gap = 26;
-+    }
-+    if (who[SGROwnFollowers]) [_people put:figure(who[SGROwnFollowers]) at:0];
-+    if (who[SGROwnFollowing]) [_people put:figure(who[SGROwnFollowing]) at:1];
-+    [self stand];
-+    [self ready:YES];
-+}
-+static NSString *figure(NSNumber *number) { return [NSNumberFormatter localizedStringFromNumber:number numberStyle:NSNumberFormatterDecimalStyle]; }
-+
-+- (void)stand {
-+    NSMutableArray *blocks = [NSMutableArray arrayWithObjects:_top, _people, _heard, [[SGROwnHeading alloc] initWithText:@"Top artists" more:nil], nil];
-+    if (_best.count) [blocks addObject:_trio ?: (_trio = [[SGROwnTrio alloc] initWithItems:_best])];
-+    else [blocks addObject:[[SGROwnWords alloc] initWithText:_counted ? @"Play some music, and the artists you play most are shown here." : @"Adding up…"]];
-+    [blocks addObject:[[SGROwnHeading alloc] initWithText:@"Top songs" more:nil]];
-+    if (_counted && !self.rows.count) [blocks addObject:[[SGROwnWords alloc] initWithText:@"The five songs you play most are shown here."]];
-+    self.numbered = YES;
-+    self.blocks = blocks;
-+    SGROwnWords *since = _since.length ? [[SGROwnWords alloc] initWithText:_since] : nil;
-+    self.feet = since ? @[since, _wrapped] : @[_wrapped];
-+}
-+
-+// Added up of the plays kept on this phone: Spotify gives no such figures of an account.
-+- (void)countPlays {
-+    __weak SGROwnUserPage *weakSelf = self;
-+    SGListeningRead(^(NSArray<SGPlay *> *plays) {
-+        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-+            SGStats *all = SGStatsSince(plays, 0, kTopSongs);
-+            int64_t first = 0;
-+            // A song or an artist by name, and an address of it: the log's entries have none.
-+            NSMutableDictionary<NSString *, NSString *> *songs = [NSMutableDictionary dictionary], *byArtist = [NSMutableDictionary dictionary];
-+            for (SGPlay *play in plays) {
-+                if (!first || play.end < first) first = play.end;
-+                if (![play.uri hasPrefix:@"spotify:track:"]) continue;
-+                NSString *artist = play.artist.lowercaseString;
-+                songs[[NSString stringWithFormat:@"%@\n%@", play.title.lowercaseString, artist]] = play.uri;
-+                if (artist.length) byArtist[artist] = play.uri;
-+            }
-+            NSMutableArray<NSString *> *rows = [NSMutableArray array], *from = [NSMutableArray array];
-+            NSMutableArray<SGStatEntry *> *artists = [NSMutableArray array];
-+            for (SGStatEntry *each in all.tracks) {
-+                NSString *uri = songs[[NSString stringWithFormat:@"%@\n%@", each.name.lowercaseString, each.detail.lowercaseString ?: @""]];
-+                if (uri && ![rows containsObject:uri]) [rows addObject:uri];
-+            }
-+            for (SGStatEntry *each in all.artists) {
-+                if (artists.count == 3) break;
-+                [artists addObject:each];
-+                [from addObject:byArtist[each.name.lowercaseString] ?: @""];
-+            }
-+            dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf counted:all songs:rows artists:artists from:from since:first]; });
-+        });
-+    });
-+}
-+- (void)counted:(SGStats *)all songs:(NSArray<NSString *> *)songs artists:(NSArray<SGStatEntry *> *)artists from:(NSArray<NSString *> *)from since:(int64_t)first {
-+    _counted = YES;
-+    double hours = all.ms / 3600000.0;
-+    [_heard put:hours < 10 && hours > 0 ? [NSString localizedStringWithFormat:@"%.1f", hours] : figure(@(llround(hours))) at:0];
-+    [_heard put:figure(@(all.plays)) at:1];
-+    if (first > 0) {
-+        NSString *day = [NSDateFormatter localizedStringFromDate:[NSDate dateWithTimeIntervalSince1970:first] dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterNoStyle];
-+        _since = [NSString stringWithFormat:@"Counted by uxvify since %@.", day];
-+    }
-+    __weak SGROwnUserPage *weakSelf = self;
-+    SGROwnFill(songs, ^{
-+        SGROwnUserPage *me = weakSelf;
-+        me.rows = [songs filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *uri, NSDictionary *bindings) { return SGROwnKnown(uri) != nil; }]];
-+        if (me && me->_top) [me stand];
-+    });
-+    // Each artist by one of their songs, else by the name.
-+    NSMutableDictionary<NSNumber *, NSDictionary *> *found = [NSMutableDictionary dictionary];
-+    dispatch_group_t group = dispatch_group_create();
-+    void (^take)(NSUInteger, SGStatEntry *, NSDictionary *) = ^(NSUInteger place, SGStatEntry *entry, NSDictionary *item) {
-+        NSMutableDictionary *shown = [item mutableCopy];
-+        shown[SGRExploreBy] = entry.plays == 1 ? @"1 play" : [figure(@(entry.plays)) stringByAppendingString:@" plays"];
-+        found[@(place)] = shown;
-+    };
-+    dispatch_group_enter(group);
-+    SGROwnFill([from filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]], ^{
-+        for (NSUInteger i = 0; i < artists.count; i++) {
-+            SGStatEntry *entry = artists[i];
-+            NSString *uri = from[i].length ? SGROwnKnown(from[i])[SGRExploreArtist] : nil;
-+            dispatch_group_enter(group);
-+            void (^byName)(void) = ^{
-+                SGROwnFind(@"artist", entry.name, ^(NSArray<NSDictionary *> *items) {
-+                    for (NSDictionary *item in items)
-+                        if (!found[@(i)] && [item[SGRExploreTitle] caseInsensitiveCompare:entry.name] == NSOrderedSame) take(i, entry, item);
-+                    dispatch_group_leave(group);
-+                });
-+            };
-+            if (!uri) {
-+                byName();
-+                continue;
-+            }
-+            SGROwnItems(@[uri], 1, ^(NSArray<NSDictionary *> *items) {
-+                if (items.count && [items[0][SGRExploreTitle] caseInsensitiveCompare:entry.name] == NSOrderedSame) {
-+                    take(i, entry, items[0]);
-+                    dispatch_group_leave(group);
-+                } else byName();
-+            });
-+        }
-+        dispatch_group_leave(group);
-+    });
-+    dispatch_group_notify(group, dispatch_get_main_queue(), ^{
-+        SGROwnUserPage *me = weakSelf;
-+        if (!me) return;
-+        NSMutableArray *best = [NSMutableArray array];
-+        for (NSUInteger i = 0; i < artists.count; i++) if (found[@(i)]) [best addObject:found[@(i)]];
-+        if ([me->_best isEqual:best]) return;
-+        me->_best = best;
-+        me->_trio = nil;
-+        if (me->_top) [me stand];
-+    });
-+}
-+
-+// Spotify has Wrapped only while it offers it, and then under a link of its own. When nothing came of that, the mod's story
-+// of the year, which is of the plays kept on this phone.
-+- (void)openWrapped {
-+    SGRPlayHaptic(SGRHapticSelection);
-+    _wrapped.userInteractionEnabled = NO;
-+    [self tryWrapped:0];
-+}
-+- (void)tryWrapped:(NSUInteger)index {
-+    NSArray<NSString *> *links = @[@"spotify:wrapped", @"spotify:datastories:wrapped"];
-+    __weak SGROwnUserPage *weakSelf = self;
-+    if (index < links.count) {
-+        UIViewController *top = SGTopController(), *shown = self.navigationController.topViewController;
-+        SGROwnOpen(links[index]);
-+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-+            SGROwnUserPage *me = weakSelf;
-+            if (!me) return;
-+            if (SGTopController() == top && me.navigationController.topViewController == shown && me.view.window) [me tryWrapped:index + 1];
-+            else me->_wrapped.userInteractionEnabled = YES;
-+        });
-+        return;
-+    }
-+    SGRecapShowLatest(SGTopController(), ^(BOOL opened) {
-+        SGROwnUserPage *me = weakSelf;
-+        if (me) me->_wrapped.userInteractionEnabled = YES;
-+        if (!opened) SGShowToast(@"Wrapped is not out right now", @"Spotify opens it in December. Your own recap is here once 30 days of a year are counted.");
-+    });
-+}
-+
-+// Once more for the picture and the numbers, when there was no answer the first time.
-+- (void)askAgain {
-+    if (_again++ > 4) return;
-+    __weak SGROwnUserPage *weakSelf = self;
-+    SGROwnRead([self asked], YES, ^(NSDictionary *page) {
-+        if (page) [weakSelf showMine:page];
-+        else dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [weakSelf askAgain]; });
-+    });
-+}
-+
 +- (void)read:(BOOL)fresh {
 +    __weak SGROwnUserPage *weakSelf = self;
-+    if ([self isMe] && (fresh || !_counted)) [self countPlays];
-+    SGROwnRead([self asked], fresh, ^(NSDictionary *page) {
++    SGROwnRead(self.uri, fresh, ^(NSDictionary *page) {
 +        SGROwnUserPage *me = weakSelf;
-+        // The listener's own page stands whatever Spotify answers: what was heard is counted on this phone.
-+        if (!page && [me isMe] && !me->_who) {
-+            NSString *name = [SGROwnMe() componentsSeparatedByString:@":"].lastObject.stringByRemovingPercentEncoding;
-+            [me showMine:@{SGRExploreURI: [me asked], SGRExploreTitle: name.length ? name : @"Your profile"}];
-+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [weakSelf askAgain]; });
-+            return;
-+        }
 +        if (!page) {
 +            [me ready:NO];
-+            return;
-+        }
-+        if ([me isMe]) {
-+            [me showMine:page];
 +            return;
 +        }
 +        me.small = page[SGRExploreTitle];
@@ -15459,10 +15458,10 @@ index 00000000..bd85a18e
 +@end
 diff --git a/tweak/Sources/Redesigned/Own/OwnParts.h b/tweak/Sources/Redesigned/Own/OwnParts.h
 new file mode 100644
-index 00000000..afcf1610
+index 00000000..55437ed6
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnParts.h
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,108 @@
 +// The pieces the mod's own pages are laid out of (OwnPage.h), in the look of Explore/ExploreParts.h: blocks that stand one
 +// under another over a page's rows, and the row itself.
 +// Threading: main thread only.
@@ -15471,6 +15470,8 @@ index 00000000..afcf1610
 +UIColor *SGROwnInk(CGFloat alpha);
 +// Opens an address of Spotify's, which its own navigation then shows and OwnCover.x puts one of these pages over.
 +void SGROwnOpen(NSString *uri);
++// The listener whose page was asked for that way moments ago: Spotify's page for one has no address to know it by.
++NSString *SGROwnPersonOpened(void);
 +void SGROwnFailed(void);
 +// What holding an item, or its dots, offers; nil for what has nothing to offer.
 +UIMenu *SGROwnMenu(NSDictionary *item, UIView *from);
@@ -15571,10 +15572,10 @@ index 00000000..afcf1610
 +NSString *SGROwnTime(NSNumber *milliseconds);
 diff --git a/tweak/Sources/Redesigned/Own/OwnParts.m b/tweak/Sources/Redesigned/Own/OwnParts.m
 new file mode 100644
-index 00000000..f4d7dc9e
+index 00000000..0470a293
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnParts.m
-@@ -0,0 +1,1006 @@
+@@ -0,0 +1,1012 @@
 +#import "OwnParts.h"
 +#import "OwnKinds.h"
 +#import "OwnSheet.h"
@@ -15618,9 +15619,15 @@ index 00000000..f4d7dc9e
 +
 +#pragma mark - opening and menus
 +
++static NSString *sg_person;
++static NSTimeInterval sg_personAt;
++NSString *SGROwnPersonOpened(void) { return NSProcessInfo.processInfo.systemUptime - sg_personAt < 6 ? sg_person : nil; }
++
 +void SGROwnOpen(NSString *uri) {
 +    NSURL *url = uri.length ? [NSURL URLWithString:uri] : nil;
 +    if (!url) return;
++    sg_person = [SGROwnKind(uri) isEqual:@"user"] ? [uri copy] : nil;
++    sg_personAt = NSProcessInfo.processInfo.systemUptime;
 +    SGROwnSheetHold(1.5);
 +    if ([uri containsString:@"settings"] || [uri hasPrefix:@"spotify:config:"]) SGROwnWantsSettings();
 +    SGOpenSpotifyURI(url);
@@ -16783,6 +16790,351 @@ index 00000000..6200c7c3
 +    [stack pushViewController:page animated:NO];
 +    return stack.topViewController == page;
 +}
+diff --git a/tweak/Sources/Redesigned/Own/OwnProfile.m b/tweak/Sources/Redesigned/Own/OwnProfile.m
+new file mode 100644
+index 00000000..8dd8cba1
+--- /dev/null
++++ b/tweak/Sources/Redesigned/Own/OwnProfile.m
+@@ -0,0 +1,339 @@
++// The listener's own profile: the picture, the name, who follows, what was heard, the three artists and the five songs
++// played most, and the way to Wrapped. View profile in the account sheet opens it straight (SGROwnProfileOpen), with no
++// page and no link of Spotify's on the way; a link to the listener's page from elsewhere gets it too (SGROwnPageFor).
++#import "OwnKinds.h"
++#import "OwnData.h"
++#import "Core/SGCore.h"
++#import "Core/SGTopController.h"
++#import "Redesigned/Home/HomeMix.h"
++#import "Redesigned/Kit/SGRKit.h"
++#import "Shared/ListeningStats/ListeningStats.h"
++#import "Shared/ListeningStats/OtherDevices.h"
++
++static const NSUInteger kSongs = 5, kArtists = 3, kTries = 6;
++static const CGFloat kFace = 132;
++
++static NSString *counted(NSNumber *number) { return [NSNumberFormatter localizedStringFromNumber:number numberStyle:NSNumberFormatterDecimalStyle]; }
++
++#pragma mark - the picture and the name
++
++@interface SGROwnFace : SGROwnBlock
++- (void)showName:(NSString *)name picture:(NSString *)address;
++@end
++
++@implementation SGROwnFace {
++    SGRExplorePicture *_picture;
++    UIImageView *_nobody;
++    UILabel *_name;
++}
++- (instancetype)initWithFrame:(CGRect)frame {
++    if (!(self = [super initWithFrame:frame])) return nil;
++    _picture = [[SGRExplorePicture alloc] initWithSide:kFace radius:kFace / 2];
++    _picture.layer.cornerCurve = kCACornerCurveCircular;
++    [self addSubview:_picture];
++    _nobody = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"person.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:52 weight:UIImageSymbolWeightRegular]]];
++    _nobody.contentMode = UIViewContentModeCenter;
++    _nobody.tintColor = SGROwnInk(0.45);
++    [self insertSubview:_nobody aboveSubview:_picture];
++    _name = [UILabel new];
++    _name.font = SGRMixFont(28, UIFontWeightBold);
++    _name.textColor = SGROwnInk(1);
++    _name.textAlignment = NSTextAlignmentCenter;
++    _name.adjustsFontSizeToFitWidth = YES;
++    _name.minimumScaleFactor = 0.6;
++    _name.accessibilityTraits = UIAccessibilityTraitHeader;
++    [self addSubview:_name];
++    return self;
++}
++- (void)showName:(NSString *)name picture:(NSString *)address {
++    _name.text = name;
++    _nobody.hidden = address.length > 0;
++    if (!address.length) return;
++    _picture.address = address;
++    [_picture load];
++}
++- (CGFloat)tallFor:(CGFloat)wide { return kFace + 16 + 36; }
++- (CGFloat)titleFoot { return kFace + 16 + 36; }
++- (void)layoutSubviews {
++    [super layoutSubviews];
++    CGFloat wide = self.bounds.size.width;
++    _picture.frame = _nobody.frame = CGRectMake(round((wide - kFace) / 2), 0, kFace, kFace);
++    _name.frame = CGRectMake(SGRExploreMargin, kFace + 16, MAX(0, wide - 2 * SGRExploreMargin), 36);
++}
++@end
++
++#pragma mark - the page
++
++@implementation SGROwnProfilePage {
++    SGROwnFace *_face;
++    SGROwnFigures *_people, *_heard;
++    SGROwnHeading *_artists, *_songs;
++    SGROwnTrio *_trio;
++    SGROwnWords *_noArtists, *_noSongs, *_from;
++    SGROwnGo *_wrapped;
++    BOOL _added, _answered, _seen;
++    NSUInteger _tries;
++}
++
++- (void)viewDidLoad {
++    NSString *me = SGROwnMe() ?: self.uri;
++    SGRExploreRound *edit = [[SGRExploreRound alloc] initWithSymbol:@"pencil" size:16 label:@"Edit profile"];
++    [edit addAction:[UIAction actionWithHandler:^(UIAction *action) { SGROwnOpen(@"spotify:edit:profile"); }] forControlEvents:UIControlEventTouchUpInside];
++    self.barButtons = @[edit];
++    _face = [[SGROwnFace alloc] initWithFrame:CGRectZero];
++    _people = [[SGROwnFigures alloc] initWithNames:@[@"Followers", @"Following"]];
++    _people.gap = 18;
++    [_people open:^{ SGROwnOpen([me stringByAppendingString:@":followers"]); } at:0];
++    [_people open:^{ SGROwnOpen([me stringByAppendingString:@":following"]); } at:1];
++    _heard = [[SGROwnFigures alloc] initWithNames:@[@"Hours listened", @"Songs played"]];
++    _artists = [[SGROwnHeading alloc] initWithText:@"Top artists" more:nil];
++    _songs = [[SGROwnHeading alloc] initWithText:@"Top songs" more:nil];
++    _noArtists = [[SGROwnWords alloc] initWithText:@"Play some music, and the artists you play most are shown here."];
++    _noSongs = [[SGROwnWords alloc] initWithText:@"The five songs you play most are shown here."];
++    __weak SGROwnProfilePage *weakSelf = self;
++    _wrapped = [[SGROwnGo alloc] initWithText:@"Spotify Wrapped" symbol:@"sparkles" tapped:^{ [weakSelf openWrapped]; }];
++    _wrapped.gap = 26;
++    self.numbered = YES;
++    // All of it stands from the first moment; what is read fills it in.
++    [self showWho:SGROwnKnown(me)];
++    [self stand];
++    [super viewDidLoad];
++}
++- (void)viewDidAppear:(BOOL)animated {
++    [super viewDidAppear:animated];
++    // Back from Edit profile, or from a song: as it is now.
++    if (_seen) [self read:YES];
++    _seen = YES;
++}
++
++- (void)showWho:(NSDictionary *)who {
++    NSString *name = who[SGRExploreTitle];
++    if (!name.length) name = [SGROwnMe() componentsSeparatedByString:@":"].lastObject.stringByRemovingPercentEncoding;
++    if (!name.length) name = @"Your profile";
++    self.small = name;
++    [_face showName:name picture:who[SGRExploreCover]];
++    if (who[SGROwnFollowers]) [_people put:counted(who[SGROwnFollowers]) at:0];
++    if (who[SGROwnFollowing]) [_people put:counted(who[SGROwnFollowing]) at:1];
++}
++
++- (void)stand {
++    NSMutableArray<SGROwnBlock *> *blocks = [NSMutableArray arrayWithObjects:_face, _people, _heard, _artists, nil];
++    if (_trio) [blocks addObject:_trio];
++    else if (_added) [blocks addObject:_noArtists];
++    [blocks addObject:_songs];
++    if (_added && !self.rows.count) [blocks addObject:_noSongs];
++    NSArray *feet = _from ? @[_from, _wrapped] : @[_wrapped];
++    if (![self.blocks isEqual:blocks]) self.blocks = blocks;
++    if (![self.feet isEqual:feet]) self.feet = feet;
++}
++
++- (void)read:(BOOL)fresh {
++    [self ready:YES];
++    [self addUp];
++    _tries = 0;
++    [self ask:fresh];
++}
++- (void)ask:(BOOL)fresh {
++    NSString *me = SGROwnMe();
++    __weak SGROwnProfilePage *weakSelf = self;
++    void (^later)(void) = ^{
++        SGROwnProfilePage *page = weakSelf;
++        if (!page || page->_answered || ++page->_tries > kTries) return;
++        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * (double)page->_tries * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [weakSelf ask:YES]; });
++    };
++    if (!me) {
++        later();
++        return;
++    }
++    SGROwnRead(me, fresh, ^(NSDictionary *who) {
++        SGROwnProfilePage *page = weakSelf;
++        if (!who) {
++            later();
++            return;
++        }
++        if (!page) return;
++        page->_answered = YES;
++        [page showWho:who];
++    });
++}
++
++#pragma mark what was heard
++
++// Of the plays kept on this phone: Spotify gives no such figures of an account.
++- (void)addUp {
++    __weak SGROwnProfilePage *weakSelf = self;
++    SGListeningRead(^(NSArray<SGPlay *> *plays) {
++        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++            SGStats *all = SGStatsSince(plays, 0, 2 * kSongs);
++            int64_t first = 0;
++            // An address for each song and for a song of each artist: the sums have names alone.
++            NSMutableDictionary<NSString *, NSString *> *songs = [NSMutableDictionary dictionary], *byArtist = [NSMutableDictionary dictionary];
++            for (SGPlay *play in plays) {
++                if (!first || play.end < first) first = play.end;
++                if (![play.uri hasPrefix:@"spotify:track:"]) continue;
++                NSString *artist = play.artist.lowercaseString;
++                songs[[NSString stringWithFormat:@"%@\n%@", play.title.lowercaseString, artist]] = play.uri;
++                if (artist.length) byArtist[artist] = play.uri;
++            }
++            NSMutableArray<NSString *> *rows = [NSMutableArray array], *from = [NSMutableArray array];
++            for (SGStatEntry *each in all.tracks) {
++                NSString *uri = songs[[NSString stringWithFormat:@"%@\n%@", each.name.lowercaseString, each.detail.lowercaseString ?: @""]];
++                if (uri && ![rows containsObject:uri]) [rows addObject:uri];
++            }
++            NSArray<SGStatEntry *> *artists = all.artists.count > kArtists ? [all.artists subarrayWithRange:NSMakeRange(0, kArtists)] : all.artists ?: @[];
++            for (SGStatEntry *each in artists) [from addObject:byArtist[each.name.lowercaseString] ?: @""];
++            dispatch_async(dispatch_get_main_queue(), ^{
++                SGROwnProfilePage *page = weakSelf;
++                if (!page) return;
++                [page showHeard:all since:first];
++                [page showSongs:rows];
++                [page showArtists:artists from:from];
++            });
++        });
++    });
++}
++
++- (void)showHeard:(SGStats *)all since:(int64_t)first {
++    double hours = all.ms / 3600000.0;
++    [_heard put:hours < 10 && hours > 0 ? [NSString localizedStringWithFormat:@"%.1f", hours] : counted(@(llround(hours))) at:0];
++    [_heard put:counted(@(all.plays)) at:1];
++    _added = YES;
++    if (first > 0 && !_from) {
++        NSString *day = [NSDateFormatter localizedStringFromDate:[NSDate dateWithTimeIntervalSince1970:first] dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterNoStyle];
++        _from = [[SGROwnWords alloc] initWithText:[NSString stringWithFormat:@"Counted by uxvify since %@.", day]];
++    }
++    [self stand];
++}
++
++- (void)showSongs:(NSArray<NSString *> *)songs {
++    __weak SGROwnProfilePage *weakSelf = self;
++    SGROwnFill(songs, ^{
++        SGROwnProfilePage *page = weakSelf;
++        NSMutableArray *best = [NSMutableArray array];
++        for (NSString *uri in songs) if (best.count < kSongs && SGROwnKnown(uri)) [best addObject:uri];
++        if (!page || [page.rows isEqual:best] || (!best.count && !page.rows.count)) return;
++        [page soften];
++        page.rows = best;
++        [page stand];
++    });
++}
++
++// Each artist by one of their songs, else by the name.
++- (void)showArtists:(NSArray<SGStatEntry *> *)artists from:(NSArray<NSString *> *)from {
++    __weak SGROwnProfilePage *weakSelf = self;
++    NSMutableDictionary<NSNumber *, NSDictionary *> *found = [NSMutableDictionary dictionary];
++    dispatch_group_t group = dispatch_group_create();
++    void (^take)(NSUInteger, NSDictionary *) = ^(NSUInteger place, NSDictionary *item) {
++        NSMutableDictionary *shown = [item mutableCopy];
++        NSUInteger plays = (NSUInteger)artists[place].plays;
++        shown[SGRExploreBy] = plays == 1 ? @"1 play" : [counted(@(plays)) stringByAppendingString:@" plays"];
++        found[@(place)] = shown;
++    };
++    dispatch_group_enter(group);
++    SGROwnFill([from filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]], ^{
++        for (NSUInteger i = 0; i < artists.count; i++) {
++            NSString *name = artists[i].name, *uri = from[i].length ? SGROwnKnown(from[i])[SGRExploreArtist] : nil;
++            dispatch_group_enter(group);
++            void (^byName)(void) = ^{
++                SGROwnFind(@"artist", name, ^(NSArray<NSDictionary *> *items) {
++                    for (NSDictionary *item in items)
++                        if (!found[@(i)] && [item[SGRExploreTitle] caseInsensitiveCompare:name] == NSOrderedSame) take(i, item);
++                    dispatch_group_leave(group);
++                });
++            };
++            if (!uri) {
++                byName();
++                continue;
++            }
++            SGROwnItems(@[uri], 1, ^(NSArray<NSDictionary *> *items) {
++                if (items.count && [items[0][SGRExploreTitle] caseInsensitiveCompare:name] == NSOrderedSame) {
++                    take(i, items[0]);
++                    dispatch_group_leave(group);
++                } else byName();
++            });
++        }
++        dispatch_group_leave(group);
++    });
++    dispatch_group_notify(group, dispatch_get_main_queue(), ^{
++        SGROwnProfilePage *page = weakSelf;
++        NSMutableArray *best = [NSMutableArray array];
++        for (NSUInteger i = 0; i < artists.count; i++) if (found[@(i)]) [best addObject:found[@(i)]];
++        if (!page || !best.count) return;
++        static char itemsKey;
++        if ([objc_getAssociatedObject(page, &itemsKey) isEqual:best]) return;
++        objc_setAssociatedObject(page, &itemsKey, best, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++        [page soften];
++        page->_trio = [[SGROwnTrio alloc] initWithItems:best];
++        [page stand];
++    });
++}
++
++#pragma mark Wrapped
++
++// Spotify has Wrapped only while it offers it, and then under a link of its own. When nothing came of that, the mod's story
++// of the year, which is of the plays kept on this phone.
++- (void)openWrapped {
++    SGRPlayHaptic(SGRHapticSelection);
++    _wrapped.userInteractionEnabled = NO;
++    [self tryWrapped:0];
++}
++- (void)tryWrapped:(NSUInteger)index {
++    NSArray<NSString *> *links = @[@"spotify:wrapped", @"spotify:datastories:wrapped"];
++    __weak SGROwnProfilePage *weakSelf = self;
++    if (index < links.count) {
++        UIViewController *top = SGTopController(), *shown = self.navigationController.topViewController;
++        SGROwnOpen(links[index]);
++        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
++            SGROwnProfilePage *page = weakSelf;
++            if (!page) return;
++            if (SGTopController() == top && page.navigationController.topViewController == shown && page.view.window) [page tryWrapped:index + 1];
++            else page->_wrapped.userInteractionEnabled = YES;
++        });
++        return;
++    }
++    SGRecapShowLatest(SGTopController(), ^(BOOL opened) {
++        SGROwnProfilePage *page = weakSelf;
++        if (page) page->_wrapped.userInteractionEnabled = YES;
++        if (!opened) SGShowToast(@"Wrapped is not out right now", @"Spotify opens it in December. Your own recap is here once 30 days of a year are counted.");
++    });
++}
++@end
++
++#pragma mark - View profile
++
++// The stack the app shows under everything that is over it.
++static UINavigationController *stackIn(UIViewController *one, int depth) {
++    if (!one || depth > 8) return nil;
++    SEL chosen = @selector(selectedViewController);
++    if ([one respondsToSelector:chosen]) {
++        UIViewController *tab = ((UIViewController *(*)(id, SEL))objc_msgSend)(one, chosen);
++        UINavigationController *stack = [tab isKindOfClass:UIViewController.class] ? stackIn(tab, depth + 1) : nil;
++        if (stack) return stack;
++    }
++    for (UIViewController *child in one.childViewControllers.reverseObjectEnumerator) {
++        if (!child.viewIfLoaded.window || child.view.hidden) continue;
++        UINavigationController *stack = stackIn(child, depth + 1);
++        if (stack) return stack;
++    }
++    return [one isKindOfClass:UINavigationController.class] ? (UINavigationController *)one : nil;
++}
++
++BOOL SGROwnProfileOpen(UIViewController *over) {
++    UIViewController *under = over;
++    while (under.presentingViewController) under = under.presentingViewController;
++    UINavigationController *stack = SGROwnAccountStack();
++    if (!stack.viewIfLoaded.window || stack.viewControllers.count == 0) stack = under ? stackIn(under, 0) : nil;
++    if (!stack) return NO;
++    if (![stack.topViewController isKindOfClass:SGROwnProfilePage.class]) {
++        SGROwnPage *page = SGROwnPageFor(SGROwnMe() ?: @"spotify:user:self");
++        // Under the sheet, which then goes down over it.
++        [stack pushViewController:page animated:NO];
++        if (stack.topViewController != page) {
++            SGLog(@"own profile: %@ did not take the page", NSStringFromClass(stack.class));
++            return NO;
++        }
++    }
++    SGLog(@"own profile: opened from the account sheet");
++    [over.presentingViewController dismissViewControllerAnimated:YES completion:nil];
++    return YES;
++}
 diff --git a/tweak/Sources/Redesigned/Own/OwnSheet.h b/tweak/Sources/Redesigned/Own/OwnSheet.h
 new file mode 100644
 index 00000000..1652ecaa
@@ -16828,10 +17180,10 @@ index 00000000..1652ecaa
 +void SGROwnSheetClear(void);
 diff --git a/tweak/Sources/Redesigned/Own/OwnSheet.m b/tweak/Sources/Redesigned/Own/OwnSheet.m
 new file mode 100644
-index 00000000..9a5779b5
+index 00000000..88429ff3
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnSheet.m
-@@ -0,0 +1,366 @@
+@@ -0,0 +1,377 @@
 +#import "OwnSheet.h"
 +#import "OwnKinds.h"
 +#import "OwnData.h"
@@ -17090,6 +17442,11 @@ index 00000000..9a5779b5
 +    return NO;
 +}
 +
++// How Spotify's library is laid out: nothing of the mod's leads there.
++static BOOL isLibraryLayout(UIViewController *page, NSString *uri) {
++    return [uri containsString:@"library-layout-settings-sheet"] || holdsClass(page, @"LayoutSettingsSheet", 0);
++}
++
 +static BOOL (^sg_isIt)(UIViewController *, NSString *);
 +static void (^sg_then)(UIViewController *);
 +static NSUInteger sg_wait;
@@ -17129,7 +17486,13 @@ index 00000000..9a5779b5
 +            break;
 +        }
 +    if (isMessages(presented, addressOf(presented)) || (inside && isMessages(inside, addressOf(inside)))) return NO;
++    if (isLibraryLayout(presented, addressOf(presented)) || (inside && isLibraryLayout(inside, addressOf(inside)))) return NO;
 +    if (!SGROwnStraySettings() || SGROwnSheetNow()) return YES;
++    // What it holds is there once its view is, which bringing it up makes next anyway.
++    if ([name containsString:@"SheetImpl"] || [name containsString:@"PageHosting"]) {
++        [presented loadViewIfNeeded];
++        if (isLibraryLayout(presented, nil) || isAnySettings(presented, addressOf(presented))) return NO;
++    }
 +    // What a sheet of Spotify's holds can be put in it only as it comes up.
 +    __weak UIViewController *weakSheet = presented;
 +    if ([name containsString:@"SheetImpl"]) for (NSNumber *after in @[@0, @0.1, @0.35])
@@ -17167,7 +17530,7 @@ index 00000000..9a5779b5
 +        settle(page);
 +        return YES;
 +    }
-+    if (isMessages(page, uri)) return YES;
++    if (isMessages(page, uri) || isLibraryLayout(page, uri)) return YES;
 +    SGROwnSheet *sheet = SGROwnSheetNow();
 +    if (!sheet && SGROwnStraySettings() && isAnySettings(page, uri)) {
 +        SGLog(@"own pages: %@ came up though nothing pressed leads to it, and was left out", NSStringFromClass(page.class));
@@ -17200,10 +17563,10 @@ index 00000000..9a5779b5
 +}
 diff --git a/tweak/Sources/Redesigned/Own/OwnTabs.m b/tweak/Sources/Redesigned/Own/OwnTabs.m
 new file mode 100644
-index 00000000..41006562
+index 00000000..50dfc963
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnTabs.m
-@@ -0,0 +1,765 @@
+@@ -0,0 +1,769 @@
 +#import "OwnKinds.h"
 +#import "OwnSheet.h"
 +#import "Redesigned/Explore/ExplorePage.h"
@@ -17257,7 +17620,11 @@ index 00000000..41006562
 +    return SGROwnTabJustPressed() || (sg_touched > 0 && now - sg_touched < 8);
 +}
 +
++static __weak SGROwnPage *sg_opener;
++UINavigationController *SGROwnAccountStack(void) { return sg_opener.navigationController; }
++
 +void SGROwnAccount(SGROwnPage *page) {
++    sg_opener = page;
 +    sg_asked = NSProcessInfo.processInfo.systemUptime;
 +    UIView *button = [page theirControl:@"Components.UI.SideDrawerButton"] ?: sg_drawer;
 +    if (button) sg_drawer = button;
@@ -17956,8 +18323,8 @@ index 00000000..41006562
 +SGROwnPage *SGROwnPageFor(NSString *uri) {
 +    NSString *plain = [uri componentsSeparatedByString:@"?"].firstObject, *kind = SGROwnKind(plain);
 +    Class made = nil;
-+    if (SGROwnIsMe(plain)) made = SGROwnUserPage.class;
-+    else if ([kind isEqual:@"artist"]) made = SGROwnArtistPage.class;
++    if (SGROwnIsMe(plain)) return [[SGROwnProfilePage alloc] initWithURI:SGROwnMe() ?: @"spotify:user:self"];
++    if ([kind isEqual:@"artist"]) made = SGROwnArtistPage.class;
 +    else if ([kind isEqual:@"user"]) made = SGROwnUserPage.class;
 +    else if (kind && ![kind isEqual:@"track"]) made = SGROwnListPage.class;
 +    else if ([plain isEqual:SGROwnLiked]) made = SGROwnListPage.class;
@@ -18203,10 +18570,10 @@ index 00000000..a6d7489c
 +void SGRAccountList(UICollectionView *list);
 diff --git a/tweak/Sources/Redesigned/Pages/AccountSheet.x b/tweak/Sources/Redesigned/Pages/AccountSheet.x
 new file mode 100644
-index 00000000..735a8088
+index 00000000..ce6ee08b
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Pages/AccountSheet.x
-@@ -0,0 +1,824 @@
+@@ -0,0 +1,852 @@
 +// Spotify presents its side drawer over the app: a hosting controller whose container (SideDrawer_ECMKit.
 +// SideDrawerContainer, id=SideDrawerView) is most of a phone wide and holds the list's controller
 +// (SideDrawer_ListPageImpl.ListViewController), its view the profile over SideDrawerListCollectionView. The controllers,
@@ -18576,6 +18943,32 @@ index 00000000..735a8088
 +    if (!CGRectIsEmpty(frame) && CGRectGetMinY(frame) < top) clearGrounds(view, card);
 +}
 +
++// The profile's card is a button of the mod's: it opens the mod's own page, and Spotify's row under it is never pressed.
++static void takeProfile(UIView *root, SGRAccountBar *bar, CGRect card, CGFloat top) {
++    static char profileTapKey;
++    UIButton *button = objc_getAssociatedObject(root, &profileTapKey);
++    CGRect frame = CGRectIntersection(card, CGRectMake(0, 0, root.bounds.size.width, top));
++    if (!SGROwnOn() || !bar || CGRectIsEmpty(frame)) {
++        button.hidden = YES;
++        return;
++    }
++    if (!button) {
++        button = [UIButton buttonWithType:UIButtonTypeCustom];
++        button.accessibilityLabel = @"View profile";
++        objc_setAssociatedObject(root, &profileTapKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++        __weak SGRAccountBar *weakBar = bar;
++        [button addAction:[UIAction actionWithHandler:^(UIAction *action) {
++            SGRPlayHaptic(SGRHapticSelection);
++            // Where there is nowhere to put it, a link of Spotify's gets there, and the page is laid over that one.
++            if (!SGROwnProfileOpen(weakBar.host)) SGROwnOpen(SGROwnMe() ?: @"spotify:user:self");
++        }] forControlEvents:UIControlEventTouchUpInside];
++        [root addSubview:button];
++    }
++    button.hidden = NO;
++    if (!CGRectEqualToRect(button.frame, frame)) button.frame = frame;
++    if (root.subviews.lastObject != button) [root bringSubviewToFront:button];
++}
++
 +void SGRAccountPage(UIView *root) {
 +    SGRAccountBar *bar = barOver(root);
 +    if (bar) {
@@ -18641,6 +19034,7 @@ index 00000000..735a8088
 +        // Hidden, the card has no words to show, so Spotify's come back.
 +        UIView *kept = objc_getAssociatedObject(root, &kProfileKey);
 +        [(SGRAccountName *)objc_getAssociatedObject(kept, &kNameKey) standInFor:nil under:nil];
++        takeProfile(root, bar, CGRectZero, 0);
 +        return;
 +    }
 +    UIImageView *arrow = objc_getAssociatedObject(card, &kArrowKey);
@@ -18658,6 +19052,7 @@ index 00000000..735a8088
 +    arrow.hidden = !plain && room < 40;
 +    arrow.center = CGPointMake(rtl ? kRowMargin + 4 : frame.size.width - kRowMargin - 4, CGRectGetMidY([root convertRect:profile toView:card]));
 +    drawName(root, card, plain ? labels : @[], face, !arrow.hidden);
++    takeProfile(root, bar, frame, top);
 +}
 +
 +#pragma mark - what the rows open
