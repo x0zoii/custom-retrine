@@ -10,8 +10,8 @@ unset IPA_URL PREBUILT GOROOT
 # Builds on Retrine's newest beta. Music.patch was made for the beta named here; where a newer one has changed the same
 # code, or does not compile with the patch, the build goes back to this one. RETRINE_TAG picks a beta by hand.
 repo=https://github.com/oneulddu/Retrine.git
-made_for=v1.0.5-beta.9
-made_for_commit=c16ae4afc7e312eaeb91da731063ad51d0cc5032
+made_for=v1.0.5-beta.10
+made_for_commit=2d70506077bec5b2360d8cdeea61d722cbd9f11e
 newest_beta() {
   git ls-remote --tags --refs "$repo" 'v*-beta.*' | python3 -c '
 import re, sys
