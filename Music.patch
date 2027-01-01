@@ -767,10 +767,10 @@ index 2e461324..bb9e137c 100644
 -"CFBundleDisplayName" = "在 Retrine 中打开";
 +"CFBundleDisplayName" = "在 uxvify 中打开";
 diff --git a/scripts/strings-allow.txt b/scripts/strings-allow.txt
-index 9ec33258..28387d7f 100644
+index 9ec33258..9e5f2ff5 100644
 --- a/scripts/strings-allow.txt
 +++ b/scripts/strings-allow.txt
-@@ -10,4 +10,51 @@ App/About/Licenses.m	spoti.pw
+@@ -10,4 +10,52 @@ App/About/Licenses.m	spoti.pw
  WDL
  EeveeSpotify
  AutoEq
@@ -822,6 +822,7 @@ index 9ec33258..28387d7f 100644
 +App/SpotifyRows.m	Account
 +Redesigned/Own/OwnTabs.m	Artist
  App/About/Licenses.m	Oxify
++Redesigned/Player/PlayerField.x	ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789
 diff --git a/tweak/Sources/App/About/AboutSettings.m b/tweak/Sources/App/About/AboutSettings.m
 index 63c2a79b..553146a0 100644
 --- a/tweak/Sources/App/About/AboutSettings.m
@@ -1156,10 +1157,10 @@ index 77024431..30d2b14f 100644
      _title.adjustsFontSizeToFitWidth = YES;
      _title.minimumScaleFactor = 0.6;
 diff --git a/tweak/Sources/App/ModSettings.x b/tweak/Sources/App/ModSettings.x
-index 5d672c62..f03f14c5 100644
+index 5d672c62..d9afa858 100644
 --- a/tweak/Sources/App/ModSettings.x
 +++ b/tweak/Sources/App/ModSettings.x
-@@ -1,16 +1,17 @@
+@@ -1,16 +1,19 @@
 -// Settings: a Mod Settings row at the end of Spotify's settings list opens the mod's own page, its rows
 -// grouped by purpose under six headings, below any signing or environment warnings. The
 -// same row leads the side drawer's list (trees/test6.txt), above Your plan, so the page is a tap from
@@ -1185,10 +1186,12 @@ index 5d672c62..f03f14c5 100644
 +#import "Redesigned/Kit/SGRAppleMusic.h"
 +#import "Redesigned/Explore/ExplorePage.h"
 +#import "Redesigned/Own/OwnPage.h"
++#import "Redesigned/Own/OwnSheet.h"
++#import "Shared/Navigation/Links.h"
  #import "Core/SGCore.h"
  #import "Core/SGPowerMode.h"
  #import "Settings/SGPage.h"
-@@ -25,6 +26,9 @@
+@@ -25,6 +28,9 @@
  #import "Redesigned/Search/SearchKeyboard.h"
  #import "Redesigned/Kit/SGRAccent.h"
  #import "Redesigned/Pages/SGRDrawer.h"
@@ -1198,7 +1201,7 @@ index 5d672c62..f03f14c5 100644
  #import "Settings/SGPageTheme.h"
  #import "Redesigned/Player/Player.h"
  #import "Redesigned/Player/PlayerBackgroundSheet.h"
-@@ -47,6 +51,7 @@
+@@ -47,6 +53,7 @@
  #import "Shared/ListeningStats/ListeningStats.h"
  #import "Shared/HeadGestures/HeadGestures.h"
  #import "Shared/Player/PlayerSettings.h"
@@ -1206,7 +1209,7 @@ index 5d672c62..f03f14c5 100644
  #import "Shared/Player/DJQueue.h"
  #import "Shared/Sing/Sing.h"
  #if SG_CLOVER
-@@ -75,27 +80,31 @@
+@@ -75,27 +82,31 @@
  #import "Redesigned/Artist/Artist.h"
  #import "Redesigned/Playlist/Playlist.h"
  #import "Pages.h"
@@ -1256,7 +1259,7 @@ index 5d672c62..f03f14c5 100644
  }
  
  // Each part of Spotify on a tile of its own color, as Settings lists its own, so a row is found by its color.
-@@ -229,62 +238,100 @@ static NSArray *canonicalPlace(NSArray *place) {
+@@ -229,62 +240,100 @@ static NSArray *canonicalPlace(NSArray *place) {
  @end
  #endif
  
@@ -1401,7 +1404,7 @@ index 5d672c62..f03f14c5 100644
      // A build the lock screen cannot open leads the page, above the tweaks: it is the one thing here
      // that no switch can put right, and it is worth reading before anything else.
      SGModRow *signing = SGSigningWarningRow();
-@@ -312,8 +359,37 @@ static SGRootSettingsPage *modSettingsPage(void) {
+@@ -312,8 +361,37 @@ static SGRootSettingsPage *modSettingsPage(void) {
          SGKeyOptimizeLowPower);
      power.changed = ^(BOOL on) { refreshOptimizedMode(); };
      SGWithTile(power, @"battery.75percent", look);
@@ -1439,7 +1442,7 @@ index 5d672c62..f03f14c5 100644
          SGMusicPresetRow(),
          foundBy(layout, SGRKeyHomeLayout, [layouts componentsJoinedByString:@" "]),
          foundByLook(looked, pageRow(SGL(@"settings.main.appearance.title", @"Appearance"), @"paintpalette.fill", look, ^UIViewController *{ return SGAppearancePage(); }),
-@@ -419,9 +495,6 @@ static SGRootSettingsPage *modSettingsPage(void) {
+@@ -419,9 +497,6 @@ static SGRootSettingsPage *modSettingsPage(void) {
          if (SGEnabled(SGKeyLoadAhead)) return SGL(@"settings.load_ahead.title", @"Load ahead");
          return nil; // No master switch: a timer or blocked song can still be in effect.
      };
@@ -1449,7 +1452,7 @@ index 5d672c62..f03f14c5 100644
  
      SGModRow *lock = foundBy(pageRow(SGL(@"settings.main.lock_screen.title", @"Lock screen"), @"lock.iphone", SGColorRGB(0x32ADE6), ^UIViewController *{ return SGLockScreenWidgetPage(); }),
          namedFor(@"lockscreen"), SGL(@"settings.search.lock_screen.keywords", @"lock screen wallpaper moving artwork lyrics widget"));
-@@ -516,15 +589,36 @@ static SGRootSettingsPage *modSettingsPage(void) {
+@@ -516,15 +591,36 @@ static SGRootSettingsPage *modSettingsPage(void) {
              foundBy(pageRow(SGL(@"settings.main.labs.title", @"Labs"), @"testtube.2", UIColor.systemGreenColor, ^UIViewController *{ return SGLabsPage(); }),
                      namedFor(@"labs"),
                      SGL(@"settings.search.labs.keywords", @"experimental experiments flags")),
@@ -1490,17 +1493,12 @@ index 5d672c62..f03f14c5 100644
      page.searchable = YES;
      SGSettingsIndexMovesWith(page, ^NSArray *(NSArray *place) { return canonicalPlace(place); });
      // The page can stay open as Redesigned UI is flipped and the root is not rebuilt (the restart can be put off), so
-@@ -535,109 +629,148 @@ static SGRootSettingsPage *modSettingsPage(void) {
+@@ -535,201 +631,215 @@ static SGRootSettingsPage *modSettingsPage(void) {
      return page;
  }
  
 -#pragma mark - row in the settings list and the side drawer
-+void SGOpenModSettings(UIView *source) {
-+    UIViewController *top = SGTopController();
-+    UINavigationController *nav = [top isKindOfClass:UINavigationController.class] ? (UINavigationController *)top : top.navigationController;
-+    SGShowPage(nav.topViewController ?: top, modSettingsPage(NO));
-+}
- 
+-
 -// The last row of Spotify's settings list, chevron and all, or the first of the side drawer's,
 -// drawn like the drawer's own rows: no chevron, icon and title 4pt further in.
 -@interface SGModSettingsRow : UIControl
@@ -1509,18 +1507,22 @@ index 5d672c62..f03f14c5 100644
 -- (void)trackForList:(UICollectionView *)list;
 -- (void)untrack;
 -@end
-+#pragma mark - over Spotify's settings
- 
+-
 -@implementation SGModSettingsRow {
 -    UIImageView *_icon;
 -    UILabel *_title;
 -    UIImageView *_chevron;
 -    int _trackSlot;
 -    BOOL _tracked;
--}
-+// Taller than the rows are at first, so the table makes every one of them and knows their height.
-+static const CGFloat kFirstHeight = 2400;
-+static const CGFloat kCardRadius = 24;   // half of the lowest row, so a card of one row is a capsule
++void SGOpenModSettings(UIView *source) {
++    if (SGRMixSettings() && SGROwnOn()) {
++        SGOpenSettingsSheet(nil);
++        return;
++    }
++    UIViewController *top = SGTopController();
++    UINavigationController *nav = [top isKindOfClass:UINavigationController.class] ? (UINavigationController *)top : top.navigationController;
++    SGShowPage(nav.topViewController ?: top, modSettingsPage(NO));
+ }
  
 -- (instancetype)initWithFrame:(CGRect)frame {
 -    if (!(self = [super initWithFrame:frame])) return nil;
@@ -1534,13 +1536,8 @@ index 5d672c62..f03f14c5 100644
 -    [self addTarget:self action:@selector(open) forControlEvents:UIControlEventTouchUpInside];
 -    return self;
 -}
-+static char kPageKey;      // the mod's page in a settings list
-+static char kHeightKey;    // how much of the list's top inset is the mod's
-+static char kInsetKey;     // the top inset as it was last left
-+static char kFootKey;      // what the bottom inset takes of Spotify's rows, below zero
-+static char kFootInsetKey; // the bottom inset as it was last left
-+static Class sg_listClass;
-+static Class sg_drawerList;   // Spotify's side drawer's rows
++static Class settingsList(void) { return NSClassFromString(@"_TtC21Settings_PlatformImpl26SettingsListViewController"); }
++static UIViewController *settingsListIn(UIViewController *page, Class kind);
  
 -- (void)trackForList:(UICollectionView *)list {
 -    if (!list) return;
@@ -1548,8 +1545,16 @@ index 5d672c62..f03f14c5 100644
 -    os_unfair_lock_lock(&sg_attachedLock);
 -    if (_tracked) {
 -        os_unfair_lock_unlock(&sg_attachedLock);
--        return;
--    }
++// Reads the rows off Spotify's list in the sheet into the page over it.
++static void readKept(__weak SGROwnSheet *sheet, __weak SGModPage *page, NSUInteger tries) {
++    UIViewController *list = settingsList() ? settingsListIn(sheet.kept, settingsList()) : nil;
++    UICollectionView *rows = (UICollectionView *)SGFirstView(list.viewIfLoaded, ^BOOL(UIView *view) {
++        return [view isKindOfClass:UICollectionView.class] && view.bounds.size.width >= 200;
++    });
++    if (!rows) {
++        if (sheet.kept && tries) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ readKept(sheet, page, tries - 1); });
+         return;
+     }
 -    int slot = -1;
 -    for (NSUInteger i = 0; i < kAttachedCap; i++) {
 -        if (atomic_load_explicit(&sg_attached[i], memory_order_relaxed) == 0) {
@@ -1563,15 +1568,34 @@ index 5d672c62..f03f14c5 100644
 -    _trackSlot = slot;
 -    _tracked = YES;
 -    os_unfair_lock_unlock(&sg_attachedLock);
--}
-+static CGFloat number(id object, const void *key) { return [objc_getAssociatedObject(object, key) doubleValue]; }
++    SGReadSpotifyRows(rows, ^BOOL{ return sheet != nil && page != nil; }, ^{
++        SGModPage *shown = page;
++        if (shown) [shown updateIntro:nil sections:SGWithSpotifyRows(shown.sections)];
++    });
+ }
  
 -- (void)untrack {
 -    os_unfair_lock_lock(&sg_attachedLock);
 -    if (!_tracked) {
 -        os_unfair_lock_unlock(&sg_attachedLock);
--        return;
--    }
++void SGOpenSettingsSheet(UIViewController *theirs) {
++    SGROwnSheet *up = SGROwnSheetNow();
++    if (up && SGIsPage(up.stack.viewControllers.firstObject)) return;
++    SGModPage *page = (SGModPage *)modSettingsPage(NO);
++    __weak SGModPage *weakPage = page;
++    page.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose primaryAction:
++        [UIAction actionWithHandler:^(UIAction *action) { [SGROwnSheetNow() close]; }]];
++    SGROwnSheet *sheet = SGROwnSheetWith(page);
++    __weak SGROwnSheet *weakSheet = sheet;
++    void (^take)(UIViewController *) = ^(UIViewController *came) {
++        if (!came) return;
++        [weakSheet keep:came];
++        readKept(weakSheet, weakPage, 15);
++    };
++    if (theirs) {
++        take(theirs);
+         return;
+     }
 -    _tracked = NO;
 -    int slot = _trackSlot;
 -    _trackSlot = -1;
@@ -1579,6 +1603,71 @@ index 5d672c62..f03f14c5 100644
 -    else atomic_fetch_sub_explicit(&sg_attachedOverflow, 1, memory_order_release);
 -    atomic_fetch_sub_explicit(&sg_attachedActive, 1, memory_order_release);
 -    os_unfair_lock_unlock(&sg_attachedLock);
++    // Once the sheet stands: what Spotify opens goes into it. Until then, and without it, the rows are the known ones.
++    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.55 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
++        if (!SGROwnSheetNow()) return;
++        SGROwnSheetAwait(3, ^BOOL(UIViewController *each, NSString *uri) {
++            return [uri isEqual:@"spotify:settings"] || [uri isEqual:@"spotify:internal:settings"] ||
++                (settingsList() && settingsListIn(each, settingsList()) && ![uri hasPrefix:@"spotify:config:"]);
++        }, take);
++        SGOpenSpotifyURI([NSURL URLWithString:@"spotify:settings"]);
++    });
+ }
+ 
+-- (void)dealloc {
+-    [self untrack];
+-}
++#pragma mark - over Spotify's settings
+ 
+-- (void)drawerChanged:(NSNotification *)note {
+-    BOOL accent = [note.name isEqual:SGRAccentDidChangeNotification];
+-    if (!accent && self.drawerPage) SGRDrawerPage(self.drawerPage);
+-    if (self.superview) SGRDrawerList((UICollectionView *)self.superview, accent);
+-    SGRDrawerEntry(self, _icon, _title, accent);
+-}
++// Taller than the rows are at first, so the table makes every one of them and knows their height.
++static const CGFloat kFirstHeight = 2400;
++static const CGFloat kCardRadius = 24;   // half of the lowest row, so a card of one row is a capsule
+ 
+-- (void)layoutSubviews {
+-    [super layoutSubviews];
+-    _title.font = SGSpotifyListFont();
+-    CGFloat width = self.bounds.size.width, height = self.bounds.size.height, lead = self.drawer ? 4 : 0;
+-    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+-    _icon.frame = CGRectMake(rtl ? width - 36 - lead : 12 + lead, (height - 24) / 2, 24, 24);
+-    _title.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
+-    _title.frame = CGRectMake(rtl ? 48 - lead : 48 + lead, 0, width - 96, height);
+-    _chevron.bounds = CGRectMake(0, 0, 12, 12);
+-    _chevron.center = CGPointMake(rtl ? 18 : width - 18, height / 2);
+-    _chevron.transform = CGAffineTransformMakeScale(rtl ? -1 : 1, 1);
+-    _chevron.hidden = self.drawer;
+-    if (self.drawer && SGRedesignedUI()) SGRDrawerEntry(self, _icon, _title, NO);
+-}
++static char kPageKey;      // the mod's page in a settings list
++static char kHeightKey;    // how much of the list's top inset is the mod's
++static char kInsetKey;     // the top inset as it was last left
++static char kFootKey;      // what the bottom inset takes of Spotify's rows, below zero
++static char kFootInsetKey; // the bottom inset as it was last left
++static Class sg_listClass;
++static Class sg_drawerList;   // Spotify's side drawer's rows
+ 
+-- (void)setHighlighted:(BOOL)highlighted {
+-    [super setHighlighted:highlighted];
+-    if (self.drawer && SGRedesignedUI()) {
+-        _title.alpha = _icon.alpha = highlighted ? 0.5 : 1;
+-        return;
+-    }
+-    self.alpha = highlighted ? 0.5 : 1;
+-}
++static CGFloat number(id object, const void *key) { return [objc_getAssociatedObject(object, key) doubleValue]; }
+ 
+-static UIViewController *settingsListIn(UIViewController *page, Class kind) {
+-    if ([page isKindOfClass:kind]) return page;
+-    for (UIViewController *child in page.childViewControllers) {
+-        UIViewController *found = settingsListIn(child, kind);
+-        if (found) return found;
+-    }
+-    return nil;
 +static void setInset(UICollectionView *list, CGFloat height) {
 +    UIEdgeInsets inset = list.contentInset;
 +    CGFloat had = inset.top, own = number(list, &kHeightKey);
@@ -1597,14 +1686,29 @@ index 5d672c62..f03f14c5 100644
 +    list.contentOffset = offset;
  }
  
--- (void)dealloc {
--    [self untrack];
+-static void showModSettings(UIViewController *owner) {
+-    SGRootSettingsPage *page = modSettingsPage();
+-    if (SGRedesignedUI()) {
+-        UINavigationController *nav = owner.navigationController;
+-        UIViewController *source = nav.topViewController ?: owner;
+-        NSArray<UIViewController *> *stack = nav.viewControllers;
+-        if (stack.count > 1 && settingsListIn(source, NSClassFromString(@"_TtC21Settings_PlatformImpl26SettingsListViewController")))
+-            source = stack[stack.count - 2];
+-        page.searchOrigin = settingsListIn(source, NSClassFromString(@"_TtC21Browse_BrowsePageImpl24BrowsePageViewController"));
+-    }
+-    SGShowPage(owner, page);
+-    UINavigationController *sheet = page.navigationController;
+-    if (page.searchOrigin && sheet && sheet != owner.navigationController) {
+-        SGSearchSheetReturn *observer = [SGSearchSheetReturn new];
+-        observer.browse = page.searchOrigin;
+-        observer.sheet = sheet;
+-        [sheet.view addSubview:observer];
 +// Where Spotify's rows are among the mod's, its own under them neither show nor can be scrolled to.
 +static void leaveRows(UICollectionView *list, BOOL left) {
 +    for (UICollectionViewCell *cell in list.visibleCells) {
 +        if (cell.alpha != (left ? 0 : 1)) cell.alpha = left ? 0 : 1;
 +        cell.accessibilityElementsHidden = left;
-+    }
+     }
 +    UIEdgeInsets inset = list.contentInset;
 +    CGFloat own = number(list, &kFootKey);
 +    BOOL kept = own < 0 && fabs(inset.bottom - number(list, &kFootInsetKey)) < 0.5;
@@ -1616,11 +1720,17 @@ index 5d672c62..f03f14c5 100644
 +    list.contentInset = inset;
  }
  
--- (void)drawerChanged:(NSNotification *)note {
--    BOOL accent = [note.name isEqual:SGRAccentDidChangeNotification];
--    if (!accent && self.drawerPage) SGRDrawerPage(self.drawerPage);
--    if (self.superview) SGRDrawerList((UICollectionView *)self.superview, accent);
--    SGRDrawerEntry(self, _icon, _title, accent);
+-// The drawer is presented over the app, so its row closes it first and pushes onto the stack it
+-// was covering, the way the drawer's own rows open their pages.
+-- (void)open {
+-    UIViewController *owner = nil;
+-    for (UIResponder *r = self; r && !owner; r = r.nextResponder) {
+-        if ([r isKindOfClass:UIViewController.class]) owner = (UIViewController *)r;
+-    }
+-    UIViewController *presenting = self.drawer ? owner.presentingViewController : nil;
+-    if (!presenting) {
+-        showModSettings(owner);
+-        return;
 +static void place(UICollectionView *list, SGModPage *page) {
 +    if (list.bounds.size.width < 1 || SGReadingSpotifyRows()) return;
 +    if (SGRSettingsLeft(list)) leaveRows(list, YES);
@@ -1633,7 +1743,11 @@ index 5d672c62..f03f14c5 100644
 +        table.frame = CGRectMake(-over, -MAX(height, kFirstHeight), width, MAX(height, kFirstHeight));
 +        [table layoutIfNeeded];
 +        height = ceil(table.contentSize.height);
-+    }
+     }
+-    [presenting dismissViewControllerAnimated:YES completion:^{
+-        UINavigationController *nav = (UINavigationController *)settingsListIn(presenting, UINavigationController.class);
+-        showModSettings(nav.topViewController ?: presenting);
+-    }];
 +    if (height < 1) return;
 +    CGRect frame = CGRectMake(-over, -height, width, height);
 +    if (!CGRectEqualToRect(table.frame, frame)) table.frame = frame;
@@ -1647,19 +1761,13 @@ index 5d672c62..f03f14c5 100644
 +    });
  }
  
--- (void)layoutSubviews {
--    [super layoutSubviews];
--    _title.font = SGSpotifyListFont();
--    CGFloat width = self.bounds.size.width, height = self.bounds.size.height, lead = self.drawer ? 4 : 0;
--    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
--    _icon.frame = CGRectMake(rtl ? width - 36 - lead : 12 + lead, (height - 24) / 2, 24, 24);
--    _title.textAlignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
--    _title.frame = CGRectMake(rtl ? 48 - lead : 48 + lead, 0, width - 96, height);
--    _chevron.bounds = CGRectMake(0, 0, 12, 12);
--    _chevron.center = CGPointMake(rtl ? 18 : width - 18, height / 2);
--    _chevron.transform = CGAffineTransformMakeScale(rtl ? -1 : 1, 1);
--    _chevron.hidden = self.drawer;
--    if (self.drawer && SGRedesignedUI()) SGRDrawerEntry(self, _icon, _title, NO);
+-@end
+-
+-// The tab bar's controller holds no stack itself; the selected tab's sits among its parent's children.
+-void SGOpenModSettings(UIView *source) {
+-    UIViewController *owner = nil;
+-    for (UIResponder *r = source; r && !owner; r = r.nextResponder) {
+-        if ([r isKindOfClass:UIViewController.class]) owner = (UIViewController *)r;
 +static void attach(UIViewController *owner, UICollectionView *list) {
 +    NSMutableArray<SGModSection *> *sections = [modSections([NSMutableArray array]) mutableCopy];
 +    SGModRow *search = SGWithTile(SGPageRow(@"Search all settings", ^UIViewController *{ return modSettingsPage(NO); }), @"magnifyingglass", UIColor.systemGrayColor);
@@ -1684,7 +1792,11 @@ index 5d672c62..f03f14c5 100644
 +    if (mix) {
 +        table.tableHeaderView = SGRSettingsHead(kMixTitle);
 +        table.tableFooterView = SGRSettingsHeading(@"Spotify");
-+    }
+     }
+-    UINavigationController *nav = nil;
+-    for (UIViewController *page = owner; page && !nav; page = page.parentViewController)
+-        nav = (UINavigationController *)settingsListIn(page, UINavigationController.class);
+-    showModSettings(nav.topViewController ?: SGTopController());
 +    // The cards' corners are those of Spotify's rows under them. UIKit has the number to itself.
 +    SEL corners = NSSelectorFromString(@"_setSectionCornerRadius:");
 +    if (SGRedesignedUI() && !mix && [table respondsToSelector:corners]) ((void (*)(id, SEL, CGFloat))objc_msgSend)(table, corners, kCardRadius);
@@ -1709,82 +1821,6 @@ index 5d672c62..f03f14c5 100644
 +    });
  }
  
--- (void)setHighlighted:(BOOL)highlighted {
--    [super setHighlighted:highlighted];
--    if (self.drawer && SGRedesignedUI()) {
--        _title.alpha = _icon.alpha = highlighted ? 0.5 : 1;
--        return;
--    }
--    self.alpha = highlighted ? 0.5 : 1;
-+static void detach(UICollectionView *list) {
-+    SGModPage *page = objc_getAssociatedObject(list, &kPageKey);
-+    objc_setAssociatedObject(list, &kPageKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-+    [page willMoveToParentViewController:nil];
-+    [page.viewIfLoaded removeFromSuperview];
-+    [page removeFromParentViewController];
-+    setInset(list, 0);
-+    if (!SGRSettingsLeft(list)) return;
-+    SGRSettingsLeave(list, NO);
-+    leaveRows(list, NO);
- }
- 
- static UIViewController *settingsListIn(UIViewController *page, Class kind) {
-@@ -649,87 +782,10 @@ static UIViewController *settingsListIn(UIViewController *page, Class kind) {
-     return nil;
- }
- 
--static void showModSettings(UIViewController *owner) {
--    SGRootSettingsPage *page = modSettingsPage();
--    if (SGRedesignedUI()) {
--        UINavigationController *nav = owner.navigationController;
--        UIViewController *source = nav.topViewController ?: owner;
--        NSArray<UIViewController *> *stack = nav.viewControllers;
--        if (stack.count > 1 && settingsListIn(source, NSClassFromString(@"_TtC21Settings_PlatformImpl26SettingsListViewController")))
--            source = stack[stack.count - 2];
--        page.searchOrigin = settingsListIn(source, NSClassFromString(@"_TtC21Browse_BrowsePageImpl24BrowsePageViewController"));
--    }
--    SGShowPage(owner, page);
--    UINavigationController *sheet = page.navigationController;
--    if (page.searchOrigin && sheet && sheet != owner.navigationController) {
--        SGSearchSheetReturn *observer = [SGSearchSheetReturn new];
--        observer.browse = page.searchOrigin;
--        observer.sheet = sheet;
--        [sheet.view addSubview:observer];
--    }
--}
--
--// The drawer is presented over the app, so its row closes it first and pushes onto the stack it
--// was covering, the way the drawer's own rows open their pages.
--- (void)open {
--    UIViewController *owner = nil;
--    for (UIResponder *r = self; r && !owner; r = r.nextResponder) {
--        if ([r isKindOfClass:UIViewController.class]) owner = (UIViewController *)r;
--    }
--    UIViewController *presenting = self.drawer ? owner.presentingViewController : nil;
--    if (!presenting) {
--        showModSettings(owner);
--        return;
--    }
--    [presenting dismissViewControllerAnimated:YES completion:^{
--        UINavigationController *nav = (UINavigationController *)settingsListIn(presenting, UINavigationController.class);
--        showModSettings(nav.topViewController ?: presenting);
--    }];
--}
--
--@end
--
--// The tab bar's controller holds no stack itself; the selected tab's sits among its parent's children.
--void SGOpenModSettings(UIView *source) {
--    UIViewController *owner = nil;
--    for (UIResponder *r = source; r && !owner; r = r.nextResponder) {
--        if ([r isKindOfClass:UIViewController.class]) owner = (UIViewController *)r;
--    }
--    UINavigationController *nav = nil;
--    for (UIViewController *page = owner; page && !nav; page = page.parentViewController)
--        nav = (UINavigationController *)settingsListIn(page, UINavigationController.class);
--    showModSettings(nav.topViewController ?: SGTopController());
--}
--
 -// At the end of the settings list, or above the first row of the drawer's, with the inset for it
 -// added again whenever Spotify resets the inset.
 -static void placeRow(UICollectionView *list, SGModSettingsRow *row) {
@@ -1796,7 +1832,18 @@ index 5d672c62..f03f14c5 100644
 -    row.transform = CGAffineTransformMakeScale(mirrored ? -1 : 1, 1);
 -    row.bounds = CGRectMake(0, 0, list.bounds.size.width, kRowHeight);
 -    row.center = CGPointMake(list.bounds.size.width / 2, row.drawer ? -kRowHeight / 2 : bottom + kRowHeight / 2);
--
++static void detach(UICollectionView *list) {
++    SGModPage *page = objc_getAssociatedObject(list, &kPageKey);
++    objc_setAssociatedObject(list, &kPageKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++    [page willMoveToParentViewController:nil];
++    [page.viewIfLoaded removeFromSuperview];
++    [page removeFromParentViewController];
++    setInset(list, 0);
++    if (!SGRSettingsLeft(list)) return;
++    SGRSettingsLeave(list, NO);
++    leaveRows(list, NO);
++}
+ 
 -    UIEdgeInsets inset = list.contentInset;
 -    NSNumber *applied = objc_getAssociatedObject(list, &kInsetKey);
 -    CGFloat *edge = row.drawer ? &inset.top : &inset.bottom;
@@ -1804,8 +1851,15 @@ index 5d672c62..f03f14c5 100644
 -    *edge += kRowHeight;
 -    objc_setAssociatedObject(list, &kInsetKey, @(*edge), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 -    list.contentInset = inset;
--}
--
++static UIViewController *settingsListIn(UIViewController *page, Class kind) {
++    if ([page isKindOfClass:kind]) return page;
++    for (UIViewController *child in page.childViewControllers) {
++        UIViewController *found = settingsListIn(child, kind);
++        if (found) return found;
++    }
++    return nil;
+ }
+ 
 -// Media quality, Playback, Account and most of the rest of settings are the same controller class
 -// as the list they were opened from, which is why the row turned up at the end of all of them.
 -// What is on the navigation stack is not that controller though: every page in the app is wrapped
@@ -1821,7 +1875,7 @@ index 5d672c62..f03f14c5 100644
  static BOOL isSettingsRoot(UIViewController *list) {
      for (UIViewController *page in list.navigationController.viewControllers) {
          UIViewController *found = settingsListIn(page, list.class);
-@@ -738,94 +794,71 @@ static BOOL isSettingsRoot(UIViewController *list) {
+@@ -738,94 +848,74 @@ static BOOL isSettingsRoot(UIViewController *list) {
      return YES;
  }
  
@@ -1877,9 +1931,12 @@ index 5d672c62..f03f14c5 100644
 -        objc_setAssociatedObject(sub, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 -        [sub addSubview:row];
 +    UIViewController *owner = (UIViewController *)self;
++    // The one a sheet keeps is only read.
++    if (SGROwnSheetKeeps(owner)) return;
 +    // Manage Defaults, in the Saved in sheet, is a list of this class too.
 +    for (UIView *view = owner.view.superview; view; view = view.superview) if (SGClassNamed(view.class, @"ATPContainerView")) return;
-+    BOOL root = isSettingsRoot(owner);
++    // On a sheet's stack the page under it is the mod's, and the first of Spotify's there is one of the rows' own.
++    BOOL root = (!owner.navigationController || owner.navigationController != SGROwnSheetNow().stack) && isSettingsRoot(owner);
 +    for (UIView *view in owner.view.subviews) {
 +        if (![view isKindOfClass:UICollectionView.class] || view.bounds.size.width < 200) continue;
 +        UICollectionView *list = (UICollectionView *)view;
@@ -1965,7 +2022,7 @@ index 5d672c62..f03f14c5 100644
  }
  %end
  
-@@ -843,6 +876,4 @@ static SGModSettingsRow *attachDrawerRow(UICollectionView *list) {
+@@ -843,6 +933,4 @@ static SGModSettingsRow *attachDrawerRow(UICollectionView *list) {
      %init;
      SGRequireClasses(@[@"_TtC21Settings_PlatformImpl26SettingsListViewController", @"_TtC23SideDrawer_ListPageImpl18ListViewController"]);
      SGRegisterPages();
@@ -2170,13 +2227,14 @@ index 00000000..d4246cae
 +BOOL SGReadingSpotifyRows(void);
 diff --git a/tweak/Sources/App/SpotifyRows.m b/tweak/Sources/App/SpotifyRows.m
 new file mode 100644
-index 00000000..475b2333
+index 00000000..1df17a45
 --- /dev/null
 +++ b/tweak/Sources/App/SpotifyRows.m
-@@ -0,0 +1,319 @@
+@@ -0,0 +1,321 @@
 +#import "SpotifyRows.h"
 +#import "Core/SGCore.h"
 +#import "Settings/SGPageStyle.h"
++#import "Redesigned/Own/OwnSheet.h"
 +#import "Redesigned/Pages/SGRGroupedList.h"
 +#import "Shared/AutoMix/AutoMix.h"
 +#import "Shared/Navigation/Links.h"
@@ -2346,7 +2404,7 @@ index 00000000..475b2333
 +static NSString *whereWeAre(void) {
 +    UIViewController *top = SGTopController();
 +    UINavigationController *stack = [top isKindOfClass:UINavigationController.class] ? (UINavigationController *)top : top.navigationController;
-+    return [NSString stringWithFormat:@"%p %p %p", (void *)top, (void *)stack.topViewController, (void *)top.presentedViewController];
++    return [NSString stringWithFormat:@"%p %p %p %p", (void *)top, (void *)stack.topViewController, (void *)top.presentedViewController, (void *)SGROwnSheetNow().stack.topViewController];
 +}
 +
 +static BOOL pressThere(SGSpotifyEntry *entry) {
@@ -2384,6 +2442,7 @@ index 00000000..475b2333
 +
 +static void press(SGSpotifyEntry *entry, NSString *address) {
 +    NSString *before = whereWeAre();
++    SGROwnSheetHold(2.5);
 +    if (!pressThere(entry)) {
 +        openAddress(address);
 +        return;
@@ -9797,16 +9856,81 @@ index 61ce8833..99c1e806 100644
      slot.size.width -= trailing ? 2 * reserved : reserved;
      return (SGRCollapsedFrames){rtl ? right : left, rtl ? left : right, slot, diameter};
 diff --git a/tweak/Sources/Redesigned/Navbar/CreateMenuGlass.x b/tweak/Sources/Redesigned/Navbar/CreateMenuGlass.x
-index 67dae46c..a3c702ed 100644
+index 67dae46c..40c8951e 100644
 --- a/tweak/Sources/Redesigned/Navbar/CreateMenuGlass.x
 +++ b/tweak/Sources/Redesigned/Navbar/CreateMenuGlass.x
-@@ -1,14 +1,21 @@
+@@ -1,14 +1,97 @@
++// The Create popup: its rows alone, straight over the page, with no card behind them. What keeps them readable over a
++// bright page is a dim over all of it, and a shadow of the words' own.
  #import "Core/SGCore.h"
++#import <objc/runtime.h>
  #import "Redesigned/Kit/SGRRestyle.h"
  #import "Redesigned/Kit/SGRPass.h"
 +#import "Redesigned/Kit/SGRKit.h"
  #import "Redesigned/Kit/SGRSurface.h"
  
++static const CGFloat kDim = 0.62, kWide = 0.6;
++
++static BOOL isDimmer(UIColor *color) {
++    CGFloat white = 1, alpha = 0;
++    return [color getWhite:&white alpha:&alpha] && white < 0.2 && alpha > 0.3;
++}
++
++static void bare(UIView *view) {
++    if (view.backgroundColor && CGColorGetAlpha(view.backgroundColor.CGColor) > 0) view.backgroundColor = UIColor.clearColor;
++    if (view.layer.borderWidth > 0) view.layer.borderWidth = 0;
++    if (view.layer.shadowOpacity > 0) view.layer.shadowOpacity = 0;
++}
++
++// Everything as wide as the card that only paints. A row's own picture and words are narrower, or hold an image.
++static void strip(UIView *view, CGFloat width, int depth) {
++    for (UIView *child in view.subviews) {
++        if ([child isKindOfClass:UIVisualEffectView.class]) {
++            if (child.bounds.size.width >= width * kWide) {
++                ((UIVisualEffectView *)child).effect = nil;
++                bare(child);
++                strip(((UIVisualEffectView *)child).contentView, width, depth + 1);
++            }
++            continue;
++        }
++        if ([child isKindOfClass:UILabel.class]) {
++            CALayer *words = child.layer;
++            if (words.shadowOpacity < 0.5) {
++                words.shadowColor = UIColor.blackColor.CGColor;
++                words.shadowOpacity = 0.55;
++                words.shadowRadius = 5;
++                words.shadowOffset = CGSizeZero;
++                words.shouldRasterize = YES;
++                words.rasterizationScale = UIScreen.mainScreen.scale;
++            }
++            continue;
++        }
++        if (child.bounds.size.width >= width * kWide && ![child isKindOfClass:UIImageView.class]) bare(child);
++        if (depth < 9) strip(child, width, depth + 1);
++    }
++}
++
++// Behind the rows over the whole page, unless Spotify dims it already.
++static void dim(UIView *page) {
++    static char key;
++    UIView *dim = objc_getAssociatedObject(page, &key);
++    if (!dim) {
++        if (isDimmer(page.backgroundColor)) return;
++        for (UIView *beside in page.superview.subviews) if (beside != page && isDimmer(beside.backgroundColor)) return;
++        for (UIView *under in page.subviews)
++            if (under.bounds.size.height >= page.bounds.size.height * 0.9 && isDimmer(under.backgroundColor)) return;
++        dim = [[UIView alloc] initWithFrame:page.bounds];
++        dim.userInteractionEnabled = NO;
++        dim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
++        dim.backgroundColor = [UIColor colorWithWhite:0 alpha:kDim];
++        objc_setAssociatedObject(page, &key, dim, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++        [page insertSubview:dim atIndex:0];
++        dim.alpha = 0;
++        [UIView animateWithDuration:0.25 delay:0 options:UIViewAnimationOptionCurveEaseOut animations:^{ dim.alpha = 1; } completion:nil];
++    }
++    if (page.subviews.firstObject != dim) [page sendSubviewToBack:dim];
++}
++
  %ctor {
      if (!SGRedesignedUI()) return;
 -    if (!SGBelowiOS26()) return;
@@ -9814,7 +9938,18 @@ index 67dae46c..a3c702ed 100644
          static char key;
          UIView *card = SGRFindByIdentifier(c.viewIfLoaded, @"CreateMenu.ScrollView", &key);
 -        if (card.window) SGRSurfaceIn(card, card.layer.cornerRadius);
-+        if (card.window && SGBelowiOS26()) SGRSurfaceIn(card, card.layer.cornerRadius);
++        if (!card.window || CGRectIsEmpty(card.bounds)) return;
++        SGRRemoveSurface(card);
++        bare(card);
++        CGFloat width = card.bounds.size.width, page = c.view.bounds.size.height;
++        strip(card, width, 0);
++        // What holds the card can carry its paint, and a blur beside it; a dim over the whole page is none of that.
++        for (UIView *up = card.superview, *child = card; up && up != c.view; child = up, up = up.superview) {
++            if (up.bounds.size.height < page * 0.9 || !isDimmer(up.backgroundColor)) bare(up);
++            for (UIView *beside in up.subviews)
++                if (beside != child && [beside isKindOfClass:UIVisualEffectView.class] && beside.bounds.size.height < page * 0.9) ((UIVisualEffectView *)beside).effect = nil;
++        }
++        dim(c.view);
 +        // Jam's row, should Spotify still offer one: the whole of what stands beside its siblings.
 +        UILabel *jam = (UILabel *)SGFirstView(card, ^BOOL(UIView *view) {
 +            return [view isKindOfClass:UILabel.class] && [((UILabel *)view).text isEqual:@"Jam"];
@@ -10077,20 +10212,21 @@ index 36e7780a..44801d18 100644
      }]];
      SGPresentDark(alert);
 diff --git a/tweak/Sources/Redesigned/Navbar/TabBar.x b/tweak/Sources/Redesigned/Navbar/TabBar.x
-index 52f0678f..0a9b9516 100644
+index 52f0678f..f2594e3e 100644
 --- a/tweak/Sources/Redesigned/Navbar/TabBar.x
 +++ b/tweak/Sources/Redesigned/Navbar/TabBar.x
-@@ -15,6 +15,9 @@
+@@ -15,6 +15,10 @@
  #import "Navbar.h"
  #import "Redesigned/Search/SearchKeyboard.h"
  #import "NavbarRadio.h"
 +#import "Redesigned/Explore/ExplorePage.h"
 +#import "Redesigned/Library/Library.h"
++#import "Redesigned/Own/OwnKinds.h"
 +#import "Redesigned/Kit/SGRAppleMusic.h"
  #import "Redesigned/Theme/AppLook.h"
  #import "BarBackdrop.h"
  #import "Redesigned/Kit/SGRTokens.h"
-@@ -61,6 +64,8 @@ static CGRect sg_inlineSlot = {{INFINITY, INFINITY}, {0, 0}};
+@@ -61,6 +65,8 @@ static CGRect sg_inlineSlot = {{INFINITY, INFINITY}, {0, 0}};
  // See "minimized". sg_keepApart holds the second bar on screen while the main one grows back under it.
  static SGRBarVisualState sg_visual;
  static BOOL sg_keepApart;
@@ -10099,7 +10235,7 @@ index 52f0678f..0a9b9516 100644
  
  @interface SGRSystemTabBar : UITabBar <UITabBarDelegate, UIGestureRecognizerDelegate>
  @property (nonatomic, weak) UIView *stockBar;
-@@ -111,11 +116,6 @@ static NSArray<UIView *> *tabItems(UIView *tabBar) {
+@@ -111,11 +117,6 @@ static NSArray<UIView *> *tabItems(UIView *tabBar) {
      }];
  }
  
@@ -10111,7 +10247,7 @@ index 52f0678f..0a9b9516 100644
  // A tab of the mod's own, which Navbar.x makes under a class of its own.
  static BOOL isOwnTab(UIView *item) {
      return SGClassIs(item.class, @"SGRTabItemView");
-@@ -628,6 +628,14 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
+@@ -628,6 +629,15 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
      if (index == NSNotFound || index >= self.sources.count) return;
      SGRSystemTabBar *main = objc_getAssociatedObject(self.stockBar, &kBarKey);
      main.pendingSelection = nil;
@@ -10123,10 +10259,11 @@ index 52f0678f..0a9b9516 100644
 +        syncBarSoon(self.stockBar, nil);
 +        return;
 +    }
++    SGROwnTabPressed();
      BOOL again = item == self.shown;
      self.shown = item;
      // A selection can update the native lens without laying out the platter.
-@@ -639,7 +647,9 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
+@@ -639,7 +649,9 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
      // the tap would take Spotify's stack back to its root. Minimizing builds the circle's item anew, so it
      // is told by the bar it is on, not by being the item shown before.
      BOOL leading = self.stockBar && objc_getAssociatedObject(self.stockBar, &kBarKey) == self;
@@ -10137,7 +10274,7 @@ index 52f0678f..0a9b9516 100644
          SGRSetTabBarMinimized(NO, YES);
          return;
      }
-@@ -649,13 +659,20 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
+@@ -649,13 +661,20 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
      BOOL search = isSearch(source, nil);
      BOOL focus = search && (switching || SGRSearchCovered(main.window));
      if (!search || focus) SGRResetSearchVisit(main.window);
@@ -10159,7 +10296,7 @@ index 52f0678f..0a9b9516 100644
          syncBar(self.stockBar, nil, 0);
          return;
      }
-@@ -668,6 +685,8 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
+@@ -668,6 +687,8 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
          confirmSelection(main, source, nil);
      }
      if (focus) requestSearch(main, source);
@@ -10168,7 +10305,7 @@ index 52f0678f..0a9b9516 100644
      syncBarSoon(self.stockBar, ^{
          if (main.pendingSelection == source && !isOwnTab(source)) main.pendingSelection = nil;
      });
-@@ -694,10 +713,9 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
+@@ -694,10 +715,9 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
      return index < self.sources.count ? self.sources[index] : nil;
  }
  
@@ -10181,7 +10318,7 @@ index 52f0678f..0a9b9516 100644
  }
  
  - (BOOL)isSwipe:(UIGestureRecognizer *)recognizer {
-@@ -746,8 +764,7 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
+@@ -746,8 +766,7 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
          UIView *source = [self sourceAt:[hold locationInView:self]];
          self.holding = YES;
          [self restoreHeldSelection];
@@ -10191,7 +10328,7 @@ index 52f0678f..0a9b9516 100644
      } else if (hold.state != UIGestureRecognizerStateChanged) {
          // The bar may still pick the tab as the finger lifts, after this.
          __weak typeof(self) weakSelf = self;
-@@ -778,25 +795,6 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
+@@ -778,25 +797,6 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
  }
  @end
  
@@ -10217,7 +10354,7 @@ index 52f0678f..0a9b9516 100644
  #pragma mark - the fade under the bars
  
  // The pages darken toward the bottom of the screen under the glass bar and the now playing bar, from clear
-@@ -1435,7 +1433,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass, CGFloat checkedHeigh
+@@ -1435,7 +1435,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass, CGFloat checkedHeigh
      if (bar.pendingSelection && isOwnTab(bar.pendingSelection) && active != bar.pendingSelection)
          bar.pendingSelection = nil;
      if (![sources containsObject:active]) active = nil;
@@ -10226,7 +10363,7 @@ index 52f0678f..0a9b9516 100644
      // At launch the hidden row can keep painting the old tab even after the page has switched.
      if (bar.launchSelection) {
          if ((!active || active == bar.launchPrevious) && [sources containsObject:bar.launchSelection])
-@@ -1453,6 +1451,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass, CGFloat checkedHeigh
+@@ -1453,6 +1453,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass, CGFloat checkedHeigh
      for (UIView *source in sources) [(SGRTabIsApart(source) ? apart : main) addObject:source];
      if (SGBelowiOS26()) SGRLimitDetachedPresentation(main, apart);
      UIView *trailing = SGRTabBarMinimized() ? trailingTab(sources, apart, pass) : nil;
@@ -10234,7 +10371,7 @@ index 52f0678f..0a9b9516 100644
      if (!main.count) {
          main = [sources mutableCopy];
          [apart removeAllObjects];
-@@ -1489,7 +1488,9 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass, CGFloat checkedHeigh
+@@ -1489,7 +1490,9 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass, CGFloat checkedHeigh
          return;
      }
      if (minimized) {
@@ -10245,7 +10382,7 @@ index 52f0678f..0a9b9516 100644
          main = leading ? [NSMutableArray arrayWithObject:leading] : [NSMutableArray array];
          apart = trailing ? [NSMutableArray arrayWithObject:trailing] : [NSMutableArray array];
          hideLabels = YES;
-@@ -2022,12 +2023,44 @@ static void holdCircle(SGRHandOver *pending, CGFloat share) {
+@@ -2022,12 +2025,44 @@ static void holdCircle(SGRHandOver *pending, CGFloat share) {
      }
  }
  
@@ -10290,7 +10427,7 @@ index 52f0678f..0a9b9516 100644
      // Spotify's regular width bar is not the glass one's row of tabs; it stays as it is.
      if (minimized && (!SGRNowPlayingBarPresentIn(stockBar.window) || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassCompact)) return;
      UIView *host = objc_getAssociatedObject(stockBar, &kHostKey);
-@@ -2082,10 +2115,16 @@ static void setMinimized(BOOL minimized, BOOL animated) {
+@@ -2082,10 +2117,16 @@ static void setMinimized(BOOL minimized, BOOL animated) {
          NSValue *start = animated && split ? motionFrame(split, split.layer.presentationLayer ?: split.layer) : nil;
          if (split) stopPlatterSpring(split, host);
          sg_keepApart = NO;
@@ -10307,7 +10444,7 @@ index 52f0678f..0a9b9516 100644
          if (animated) {
              [bar.legacy rollFrom:previous sources:bar.sources inHost:host];
              NSValue *target = start && !split.hidden ? motionFrame(split, split.layer) : nil;
-@@ -2245,7 +2284,7 @@ CGRect SGRTabBarGlassRow(UIView *view) {
+@@ -2245,7 +2286,7 @@ CGRect SGRTabBarGlassRow(UIView *view) {
      UIView *stockBar = sg_stockBar;
      UIView *host = stockBar ? objc_getAssociatedObject(stockBar, &kHostKey) : nil;
      if (!view || !host.window || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassCompact) return CGRectNull;
@@ -10316,7 +10453,7 @@ index 52f0678f..0a9b9516 100644
      if (CGRectIsNull(row) || CGRectIsEmpty(row)) return CGRectNull;
      SGRSystemTabBar *main = objc_getAssociatedObject(stockBar, &kBarKey);
      if (main.legacy && sg_rowApartCount && !SGRTabBarMinimized()) {
-@@ -2316,7 +2355,6 @@ static __weak UIView *sg_passBar;
+@@ -2316,7 +2357,6 @@ static __weak UIView *sg_passBar;
      SGRTabItemPass *pass = [NSMapTable strongToStrongObjectsMapTable];
      SGRComposeTabBar(bar, pass);
      sg_passBar = outer;
@@ -10324,7 +10461,7 @@ index 52f0678f..0a9b9516 100644
      syncBar(bar, pass, 0);
  }
  %end
-@@ -2329,7 +2367,6 @@ static void itemDidLayOut(UIView *item) {
+@@ -2329,7 +2369,6 @@ static void itemDidLayOut(UIView *item) {
      if (bar == sg_passBar) return;
      SGRTabItemPass *pass = [NSMapTable strongToStrongObjectsMapTable];
      SGRComposeTabBar(bar, pass);
@@ -10772,15 +10909,16 @@ index 52938f44..fd7253fa 100644
      watchCard(container.view, frame, radius);
 diff --git a/tweak/Sources/Redesigned/Own/OwnCover.x b/tweak/Sources/Redesigned/Own/OwnCover.x
 new file mode 100644
-index 00000000..891ce1a0
+index 00000000..41348231
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnCover.x
-@@ -0,0 +1,216 @@
+@@ -0,0 +1,226 @@
 +// Lays the mod's own pages over Spotify's (OwnPage.h). Each of Spotify's pages goes on the stack as ever, so its links, its
 +// tab and the way back stay what they are, and the mod's page covers it in the same pass, before it is drawn.
 +// Threading: main thread only.
 +#import <objc/runtime.h>
 +#import "OwnKinds.h"
++#import "OwnSheet.h"
 +#import "Core/SGCore.h"
 +#import "Core/SGViewTree.h"
 +#import "Shared/ContextMenu/SGMenuPageURI.h"
@@ -10945,6 +11083,14 @@ index 00000000..891ce1a0
 +            if (view.window) SGROwnDress(view);
 +        });
 +}
++// A link of Spotify's closes what is over the app before it goes where it leads, which here is the sheet itself.
++- (void)dismissViewControllerAnimated:(BOOL)animated completion:(void (^)(void))completion {
++    if (SGROwnSheetHolds((UIViewController *)self)) {
++        if (completion) completion();
++        return;
++    }
++    %orig;
++}
 +%end
 +
 +// Every sheet of Spotify's comes up in one container, on a pane of this name: the same glass for each of them, the ones
@@ -10970,6 +11116,7 @@ index 00000000..891ce1a0
 +
 +%hook SPNavigationController
 +- (void)pushViewController:(UIViewController *)page animated:(BOOL)animated {
++    if (SGROwnSheetTakes(page)) return;
 +    %orig;
 +    SGROwnCoverPage(page, ((UINavigationController *)self).viewControllers.firstObject == page);
 +}
@@ -10994,10 +11141,10 @@ index 00000000..891ce1a0
 +}
 diff --git a/tweak/Sources/Redesigned/Own/OwnData.h b/tweak/Sources/Redesigned/Own/OwnData.h
 new file mode 100644
-index 00000000..c627fe3c
+index 00000000..6e4e3350
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnData.h
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,47 @@
 +// What the mod's own pages show (OwnPage.h), read from Spotify's servers as the signed-in app and kept for the launch.
 +// Songs, albums, artists, podcasts and episodes are the dictionaries of Explore/ExploreFeed.h; a playlist is one too, with
 +// its songs by address. Nothing is written to the account from here.
@@ -11005,6 +11152,7 @@ index 00000000..c627fe3c
 +#import "Redesigned/Explore/ExploreFeed.h"
 +
 +extern NSString *const SGROwnName;    // the address name of who made a playlist
++extern NSString *const SGROwnFollowers, *const SGROwnFollowing;   // of a listener, numbers
 +extern NSString *const SGROwnInside;  // a folder's playlists, dictionaries themselves
 +
 +// Of what is read off a page of Spotify's (OwnMirror.m): a picture that is there already, whether it is a face's, and its place.
@@ -11027,6 +11175,13 @@ index 00000000..c627fe3c
 +void SGROwnSaved(NSString *set, BOOL fresh, void (^done)(NSArray<NSString *> *uris));
 +// The playlists and folders of the library, in its order.
 +void SGROwnPlaylists(BOOL fresh, void (^done)(NSArray<NSDictionary *> *playlists));
++// The library as it is on Spotify's servers now, compared with what is kept: when a playlist was made, renamed or taken out,
++// or something was saved, SGROwnLibraryChanged is posted and the pages that show it read it again. Not asked more than once
++// in a moment, however often it is called.
++extern NSNotificationName const SGROwnLibraryChanged;
++void SGROwnLibraryCheck(void);
++// Looks again and again for a minute and a half: something that can change the library is on the screen.
++void SGROwnLibrarySoon(void);
 +// What was played lately, by address, the last first.
 +void SGROwnRecents(void (^done)(NSArray<NSString *> *uris));
 +// The cover of the playlist Spotify answers a genre with, kept for a week; nil when there is none.
@@ -11039,17 +11194,19 @@ index 00000000..c627fe3c
 +void SGROwnCover(NSDictionary *item, void (^done)(NSString *address));
 diff --git a/tweak/Sources/Redesigned/Own/OwnData.m b/tweak/Sources/Redesigned/Own/OwnData.m
 new file mode 100644
-index 00000000..5dbd8510
+index 00000000..b1418871
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnData.m
-@@ -0,0 +1,459 @@
+@@ -0,0 +1,515 @@
 +#import "OwnData.h"
++#import <UIKit/UIKit.h>
 +#import "Shared/Account/SGAccountScope.h"
 +#import "Shared/SpotifyMetadata/SGSpotifyCollection.h"
 +#import "Shared/SpotifyMetadata/SGSpotifyTrack.h"
 +
 +NSString *const SGROwnName = @"name";
 +NSString *const SGROwnInside = @"inside";
++NSString *const SGROwnFollowers = @"followers", *const SGROwnFollowing = @"following";
 +NSString *const SGROwnPicture = @"picture";
 +NSString *const SGROwnRound = @"round";
 +NSString *const SGROwnPlace = @"place";
@@ -11210,7 +11367,9 @@ index 00000000..5dbd8510
 +        id followers = json[@"followers_count"];
 +        if ([followers isKindOfClass:NSNumber.class])
 +            who[SGRExploreBy] = [NSString stringWithFormat:@"%@ followers", [NSNumberFormatter localizedStringFromNumber:followers numberStyle:NSNumberFormatterDecimalStyle]];
++        if ([followers isKindOfClass:NSNumber.class]) who[SGROwnFollowers] = followers;
 +        id following = json[@"following_count"];
++        if ([following isKindOfClass:NSNumber.class]) who[SGROwnFollowing] = following;
 +        if ([following isKindOfClass:NSNumber.class])
 +            who[SGRExploreBy] = [NSString stringWithFormat:@"%@%@ following", who[SGRExploreBy] ? [who[SGRExploreBy] stringByAppendingString:@" · "] : @"",
 +                                 [NSNumberFormatter localizedStringFromNumber:following numberStyle:NSNumberFormatterDecimalStyle]];
@@ -11271,6 +11430,22 @@ index 00000000..5dbd8510
 +
 +#pragma mark - the library
 +
++NSNotificationName const SGROwnLibraryChanged = @"uxvify.library.changed";
++
++// Kept in the place of what was; told when that was something else.
++static void keepLibrary(NSString *key, NSArray *now) {
++    NSArray *before = kept()[key];
++    kept()[key] = now;
++    if (!before || [before isEqual:now]) return;
++    static BOOL told;
++    if (told) return;
++    told = YES;
++    dispatch_async(dispatch_get_main_queue(), ^{
++        told = NO;
++        [NSNotificationCenter.defaultCenter postNotificationName:SGROwnLibraryChanged object:nil];
++    });
++}
++
 +static void readSaved(NSString *set, NSString *cursor, NSMutableArray<NSArray *> *all, SGAccountScope *account, void (^done)(BOOL read)) {
 +    NSData *body = [account pageRequestOf:set after:cursor limit:kSavedPage];
 +    if (!body) {
@@ -11316,7 +11491,7 @@ index 00000000..5dbd8510
 +        [all sortWithOptions:NSSortStable usingComparator:^NSComparisonResult(NSArray *a, NSArray *b) { return [b[1] compare:a[1]]; }];
 +        NSMutableArray *uris = [NSMutableArray array];
 +        for (NSArray *each in all) [uris addObject:each[0]];
-+        kept()[key] = uris;
++        keepLibrary(key, uris);
 +        done(uris);
 +    });
 +}
@@ -11363,9 +11538,45 @@ index 00000000..5dbd8510
 +            keep(uri, list);
 +            [open.lastObject addObject:list];
 +        }
-+        kept()[@"playlists"] = all;
++        keepLibrary(@"playlists", all);
 +        done(all);
 +    });
++}
++
++#pragma mark - what changed in it
++
++static const NSTimeInterval kCheckApart = 1.2;
++static NSUInteger sg_burst;
++
++void SGROwnLibraryCheck(void) {
++    static NSTimeInterval checked;
++    static BOOL checking;
++    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
++    if (now - checked < (checking ? 15 : kCheckApart) || UIApplication.sharedApplication.applicationState == UIApplicationStateBackground) return;
++    checking = YES;
++    checked = now;
++    dispatch_group_t group = dispatch_group_create();
++    dispatch_group_enter(group);
++    SGROwnPlaylists(YES, ^(NSArray<NSDictionary *> *playlists) { dispatch_group_leave(group); });
++    // Of the rest only what a page has shown already.
++    for (NSString *set in @[@"collection", @"artist", @"show", @"listenlater"]) {
++        if (!kept()[[@"set " stringByAppendingString:set]]) continue;
++        dispatch_group_enter(group);
++        SGROwnSaved(set, YES, ^(NSArray<NSString *> *uris) { dispatch_group_leave(group); });
++    }
++    dispatch_group_notify(group, dispatch_get_main_queue(), ^{ checking = NO; });
++}
++
++void SGROwnLibrarySoon(void) {
++    static NSTimeInterval began;
++    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
++    if (began && now - began < 1) return;   // the same screen, laid out again
++    began = now;
++    NSUInteger mine = ++sg_burst;
++    for (NSNumber *after in @[@0.6, @2, @4, @6, @9, @12, @15, @19, @23, @28, @34, @41, @50, @60, @75, @90])
++        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(after.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
++            if (mine == sg_burst) SGROwnLibraryCheck();
++        });
 +}
 +
 +void SGROwnRecents(void (^done)(NSArray<NSString *> *)) {
@@ -11504,15 +11715,16 @@ index 00000000..5dbd8510
 +}
 diff --git a/tweak/Sources/Redesigned/Own/OwnFrame.m b/tweak/Sources/Redesigned/Own/OwnFrame.m
 new file mode 100644
-index 00000000..d5bc9b0f
+index 00000000..80f8e2cd
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnFrame.m
-@@ -0,0 +1,384 @@
+@@ -0,0 +1,387 @@
 +// The mod's frame for what only works as Spotify made it: a conversation, a form, an editor, a web page, a sign-in. What is
 +// typed, pressed and sent there stays live; everything around it is the mod's: the ground with the song's color, a bar with
 +// the name and round buttons in the place of Spotify's own, and the letters, fields and buttons dressed like the other pages.
 +// Ownership: Spotify's page holds its frame. Threading: main thread only.
 +#import "OwnKinds.h"
++#import "OwnSheet.h"
 +#import <objc/runtime.h>
 +#import "Core/SGCore.h"
 +#import "Core/SGViewTree.h"
@@ -11756,7 +11968,9 @@ index 00000000..d5bc9b0f
 +- (void)leave {
 +    UIViewController *page = _page;
 +    UINavigationController *stack = page.navigationController;
-+    if (_closes) [(stack ?: page) dismissViewControllerAnimated:YES completion:nil];
++    SGROwnSheet *sheet = SGROwnSheetNow();
++    if (_closes && sheet.stack == stack) [sheet close];
++    else if (_closes) [(stack ?: page) dismissViewControllerAnimated:YES completion:nil];
 +    else [stack popViewControllerAnimated:YES];
 +}
 +
@@ -11894,10 +12108,10 @@ index 00000000..d5bc9b0f
 +}
 diff --git a/tweak/Sources/Redesigned/Own/OwnKinds.h b/tweak/Sources/Redesigned/Own/OwnKinds.h
 new file mode 100644
-index 00000000..39a855a9
+index 00000000..2e293705
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnKinds.h
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,47 @@
 +// The kinds of page the mod has of its own, for OwnCover.x to choose from.
 +#import "OwnPage.h"
 +
@@ -11923,6 +12137,10 @@ index 00000000..39a855a9
 +@end
 +@interface SGROwnRecentsPage : SGROwnPage   // what was played lately, by kind
 +@end
++// The listener's conversations in a sheet of their own (OwnSheet.h), read off Spotify's page of them once that came.
++@interface SGROwnChatsSheet : SGROwnMirrorPage
++- (void)arrive:(UIViewController *)page;   // nil when Spotify has none to give
++@end
 +// One for `page`; else nil with what is to be done with it: -1 to put it in the mod's frame, -2 to leave it alone, 0 when that
 +// cannot be told yet.
 +SGROwnPage *SGROwnMirrorFor(UIViewController *page, NSString *uri, int *verdict);
@@ -11934,18 +12152,25 @@ index 00000000..39a855a9
 +void SGROwnItems(NSArray<NSString *> *uris, NSUInteger most, void (^done)(NSArray<NSDictionary *> *items));
 +// Opens the listener's account: what the picture at the top of Spotify's Home does.
 +void SGROwnAccount(SGROwnPage *page);
-+// Whether the account sheet is coming up over a page of the mod's though nothing asked for it.
++// Whether the account sheet, or the settings, is coming up though nothing asked for it: only the picture on a page of the
++// mod's does, once for each tap.
 +BOOL SGROwnStrayAccount(void);
++// A tab was pressed: nothing asked for before that is waited for any longer.
++void SGROwnTabPressed(void);
++// Moments ago: settings coming up now are no answer to that.
++BOOL SGROwnTabJustPressed(void);
 diff --git a/tweak/Sources/Redesigned/Own/OwnLists.m b/tweak/Sources/Redesigned/Own/OwnLists.m
 new file mode 100644
-index 00000000..31087338
+index 00000000..968cb595
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnLists.m
-@@ -0,0 +1,615 @@
+@@ -0,0 +1,801 @@
 +#import "OwnKinds.h"
 +#import "Core/SGCore.h"
 +#import "Redesigned/Kit/SGRMotionPolicy.h"
 +#import "Settings/SGPageStyle.h"
++#import "Shared/ListeningStats/ListeningStats.h"
++#import "Shared/ListeningStats/OtherDevices.h"
 +#import "Shared/SpotifyControls/SGDownloadState.h"
 +
 +// The identifiers of Spotify's own buttons at the top of these pages.
@@ -11998,8 +12223,12 @@ index 00000000..31087338
 +    [_add addTarget:self action:@selector(save) forControlEvents:UIControlEventTouchUpInside];
 +    _add.hidden = YES;
 +    self.barButtons = @[_add, _dots];
++    self.live = [self liked] || [[self kind] isEqual:@"playlist"];
 +    [super viewDidLoad];
 +}
++
++// Songs put in or taken out since it was kept are there when the page comes up, and while it is.
++- (void)libraryChanged { [self read:YES]; }
 +
 +- (BOOL)liked { return [self.uri hasPrefix:SGROwnLiked]; }
 +- (NSString *)kind { return SGROwnKind(self.uri); }
@@ -12202,6 +12431,7 @@ index 00000000..31087338
 +// Spotify tells nobody how a download goes, so its button is looked at while this page is up.
 +- (void)viewDidAppear:(BOOL)animated {
 +    [super viewDidAppear:animated];
++    if (_top && self.live) [self read:YES];
 +    if (_look || !self.theirs) return;
 +    __weak SGROwnListPage *weakSelf = self;
 +    _look = [NSTimer scheduledTimerWithTimeInterval:1 repeats:YES block:^(NSTimer *timer) { [weakSelf lookAtDownload]; }];
@@ -12511,7 +12741,16 @@ index 00000000..31087338
 +
 +#pragma mark - a listener
 +
-+@implementation SGROwnUserPage
++@implementation SGROwnUserPage {
++    NSDictionary *_who;
++    SGROwnHead *_top;
++    SGROwnFigures *_people, *_heard;
++    SGROwnTrio *_trio;
++    SGROwnGo *_wrapped;
++    NSArray<NSDictionary *> *_best;
++    NSString *_since;
++    BOOL _counted;
++}
 +- (void)viewDidLoad {
 +    if (self.theirs) {
 +        SGRExploreRound *dots = [[SGRExploreRound alloc] initWithSymbol:@"ellipsis" size:16 label:SGL(@"menu.more", @"More")];
@@ -12526,19 +12765,189 @@ index 00000000..31087338
 +    }
 +    [super viewDidLoad];
 +}
++- (BOOL)isMe { return [self.uri isEqual:SGROwnMe()]; }
++
++// The listener's own: who they are, who follows, what they have heard, and the way to Wrapped.
++- (void)showMine:(NSDictionary *)who {
++    if (_who && [_who isEqual:who]) {
++        [self ready:YES];
++        return;
++    }
++    _who = who;
++    self.small = who[SGRExploreTitle];
++    NSMutableDictionary *plain = [who mutableCopy];
++    plain[SGRExploreBy] = nil;
++    _top = [[SGROwnHead alloc] initWithItem:plain line:nil];
++    _top.round = YES;
++    _top.play.hidden = _top.shuffle.hidden = _top.save.hidden = YES;
++    if (!_people) {
++        _people = [[SGROwnFigures alloc] initWithNames:@[@"Followers", @"Following"]];
++        _people.gap = 18;
++        _heard = [[SGROwnFigures alloc] initWithNames:@[@"Hours listened", @"Songs played"]];
++        NSString *uri = self.uri;
++        [_people open:^{ SGROwnOpen([uri stringByAppendingString:@":followers"]); } at:0];
++        [_people open:^{ SGROwnOpen([uri stringByAppendingString:@":following"]); } at:1];
++        __weak SGROwnUserPage *weakSelf = self;
++        _wrapped = [[SGROwnGo alloc] initWithText:@"Spotify Wrapped" symbol:@"sparkles" tapped:^{ [weakSelf openWrapped]; }];
++        _wrapped.gap = 26;
++    }
++    if (who[SGROwnFollowers]) [_people put:figure(who[SGROwnFollowers]) at:0];
++    if (who[SGROwnFollowing]) [_people put:figure(who[SGROwnFollowing]) at:1];
++    [self stand];
++    [self ready:YES];
++}
++static NSString *figure(NSNumber *number) { return [NSNumberFormatter localizedStringFromNumber:number numberStyle:NSNumberFormatterDecimalStyle]; }
++
++- (void)stand {
++    NSMutableArray *blocks = [NSMutableArray arrayWithObjects:_top, _people, _heard, [[SGROwnHeading alloc] initWithText:@"Top artists" more:nil], nil];
++    if (_best.count) [blocks addObject:_trio ?: (_trio = [[SGROwnTrio alloc] initWithItems:_best])];
++    else [blocks addObject:[[SGROwnWords alloc] initWithText:_counted ? @"Play some music, and the artists you play most are shown here." : @"Adding up…"]];
++    [blocks addObject:[[SGROwnHeading alloc] initWithText:@"Top songs" more:nil]];
++    if (_counted && !self.rows.count) [blocks addObject:[[SGROwnWords alloc] initWithText:@"The five songs you play most are shown here."]];
++    self.numbered = YES;
++    self.blocks = blocks;
++    SGROwnWords *since = _since.length ? [[SGROwnWords alloc] initWithText:_since] : nil;
++    self.feet = since ? @[since, _wrapped] : @[_wrapped];
++}
++
++// Added up of the plays kept on this phone: Spotify gives no such figures of an account.
++- (void)countPlays {
++    __weak SGROwnUserPage *weakSelf = self;
++    SGListeningRead(^(NSArray<SGPlay *> *plays) {
++        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++            SGStats *all = SGStatsSince(plays, 0, kTopSongs);
++            int64_t first = 0;
++            // A song or an artist by name, and an address of it: the log's entries have none.
++            NSMutableDictionary<NSString *, NSString *> *songs = [NSMutableDictionary dictionary], *byArtist = [NSMutableDictionary dictionary];
++            for (SGPlay *play in plays) {
++                if (!first || play.end < first) first = play.end;
++                if (![play.uri hasPrefix:@"spotify:track:"]) continue;
++                NSString *artist = play.artist.lowercaseString;
++                songs[[NSString stringWithFormat:@"%@\n%@", play.title.lowercaseString, artist]] = play.uri;
++                if (artist.length) byArtist[artist] = play.uri;
++            }
++            NSMutableArray<NSString *> *rows = [NSMutableArray array], *from = [NSMutableArray array];
++            NSMutableArray<SGStatEntry *> *artists = [NSMutableArray array];
++            for (SGStatEntry *each in all.tracks) {
++                NSString *uri = songs[[NSString stringWithFormat:@"%@\n%@", each.name.lowercaseString, each.detail.lowercaseString ?: @""]];
++                if (uri && ![rows containsObject:uri]) [rows addObject:uri];
++            }
++            for (SGStatEntry *each in all.artists) {
++                if (artists.count == 3) break;
++                [artists addObject:each];
++                [from addObject:byArtist[each.name.lowercaseString] ?: @""];
++            }
++            dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf counted:all songs:rows artists:artists from:from since:first]; });
++        });
++    });
++}
++- (void)counted:(SGStats *)all songs:(NSArray<NSString *> *)songs artists:(NSArray<SGStatEntry *> *)artists from:(NSArray<NSString *> *)from since:(int64_t)first {
++    _counted = YES;
++    double hours = all.ms / 3600000.0;
++    [_heard put:hours < 10 && hours > 0 ? [NSString localizedStringWithFormat:@"%.1f", hours] : figure(@(llround(hours))) at:0];
++    [_heard put:figure(@(all.plays)) at:1];
++    if (first > 0) {
++        NSString *day = [NSDateFormatter localizedStringFromDate:[NSDate dateWithTimeIntervalSince1970:first] dateStyle:NSDateFormatterMediumStyle timeStyle:NSDateFormatterNoStyle];
++        _since = [NSString stringWithFormat:@"Counted by uxvify since %@.", day];
++    }
++    __weak SGROwnUserPage *weakSelf = self;
++    SGROwnFill(songs, ^{
++        SGROwnUserPage *me = weakSelf;
++        me.rows = [songs filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(NSString *uri, NSDictionary *bindings) { return SGROwnKnown(uri) != nil; }]];
++        if (me && me->_top) [me stand];
++    });
++    // Each artist by one of their songs, else by the name.
++    NSMutableDictionary<NSNumber *, NSDictionary *> *found = [NSMutableDictionary dictionary];
++    dispatch_group_t group = dispatch_group_create();
++    void (^take)(NSUInteger, SGStatEntry *, NSDictionary *) = ^(NSUInteger place, SGStatEntry *entry, NSDictionary *item) {
++        NSMutableDictionary *shown = [item mutableCopy];
++        shown[SGRExploreBy] = entry.plays == 1 ? @"1 play" : [figure(@(entry.plays)) stringByAppendingString:@" plays"];
++        found[@(place)] = shown;
++    };
++    dispatch_group_enter(group);
++    SGROwnFill([from filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]], ^{
++        for (NSUInteger i = 0; i < artists.count; i++) {
++            SGStatEntry *entry = artists[i];
++            NSString *uri = from[i].length ? SGROwnKnown(from[i])[SGRExploreArtist] : nil;
++            dispatch_group_enter(group);
++            void (^byName)(void) = ^{
++                SGROwnFind(@"artist", entry.name, ^(NSArray<NSDictionary *> *items) {
++                    for (NSDictionary *item in items)
++                        if (!found[@(i)] && [item[SGRExploreTitle] caseInsensitiveCompare:entry.name] == NSOrderedSame) take(i, entry, item);
++                    dispatch_group_leave(group);
++                });
++            };
++            if (!uri) {
++                byName();
++                continue;
++            }
++            SGROwnItems(@[uri], 1, ^(NSArray<NSDictionary *> *items) {
++                if (items.count && [items[0][SGRExploreTitle] caseInsensitiveCompare:entry.name] == NSOrderedSame) {
++                    take(i, entry, items[0]);
++                    dispatch_group_leave(group);
++                } else byName();
++            });
++        }
++        dispatch_group_leave(group);
++    });
++    dispatch_group_notify(group, dispatch_get_main_queue(), ^{
++        SGROwnUserPage *me = weakSelf;
++        if (!me) return;
++        NSMutableArray *best = [NSMutableArray array];
++        for (NSUInteger i = 0; i < artists.count; i++) if (found[@(i)]) [best addObject:found[@(i)]];
++        if ([me->_best isEqual:best]) return;
++        me->_best = best;
++        me->_trio = nil;
++        if (me->_top) [me stand];
++    });
++}
++
++// Spotify has Wrapped only while it offers it, and then under a link of its own. When nothing came of that, the mod's story
++// of the year, which is of the plays kept on this phone.
++- (void)openWrapped {
++    SGRPlayHaptic(SGRHapticSelection);
++    _wrapped.userInteractionEnabled = NO;
++    [self tryWrapped:0];
++}
++- (void)tryWrapped:(NSUInteger)index {
++    NSArray<NSString *> *links = @[@"spotify:wrapped", @"spotify:datastories:wrapped"];
++    __weak SGROwnUserPage *weakSelf = self;
++    if (index < links.count) {
++        UIViewController *top = SGTopController(), *shown = self.navigationController.topViewController;
++        SGROwnOpen(links[index]);
++        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
++            SGROwnUserPage *me = weakSelf;
++            if (!me) return;
++            if (SGTopController() == top && me.navigationController.topViewController == shown && me.view.window) [me tryWrapped:index + 1];
++            else me->_wrapped.userInteractionEnabled = YES;
++        });
++        return;
++    }
++    SGRecapShowLatest(SGTopController(), ^(BOOL opened) {
++        SGROwnUserPage *me = weakSelf;
++        if (me) me->_wrapped.userInteractionEnabled = YES;
++        if (!opened) SGShowToast(@"Wrapped is not out right now", @"Spotify opens it in December. Your own recap is here once 30 days of a year are counted.");
++    });
++}
++
 +- (void)read:(BOOL)fresh {
 +    __weak SGROwnUserPage *weakSelf = self;
++    if ([self isMe] && (fresh || !_counted)) [self countPlays];
 +    SGROwnRead(self.uri, fresh, ^(NSDictionary *page) {
 +        SGROwnUserPage *me = weakSelf;
 +        if (!page) {
 +            [me ready:NO];
 +            return;
 +        }
++        if ([me isMe]) {
++            [me showMine:page];
++            return;
++        }
 +        me.small = page[SGRExploreTitle];
 +        SGROwnHead *top = [[SGROwnHead alloc] initWithItem:page line:nil];
 +        top.round = YES;
 +        top.play.hidden = top.shuffle.hidden = YES;
-+        top.save.hidden = !me.theirs || [me.uri isEqual:SGROwnMe()];
++        top.save.hidden = !me.theirs;
 +        [top.save setImage:[UIImage systemImageNamed:@"person.badge.plus" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
 +        top.save.accessibilityLabel = @"Follow";
 +        [top.save addAction:[UIAction actionWithHandler:^(UIAction *action) { [weakSelf press:kFollow]; }] forControlEvents:UIControlEventTouchUpInside];
@@ -12559,15 +12968,16 @@ index 00000000..31087338
 +@end
 diff --git a/tweak/Sources/Redesigned/Own/OwnMirror.m b/tweak/Sources/Redesigned/Own/OwnMirror.m
 new file mode 100644
-index 00000000..d9320b7f
+index 00000000..219473f4
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnMirror.m
-@@ -0,0 +1,996 @@
+@@ -0,0 +1,1033 @@
 +// A page of the mod's for every page of Spotify's that has none of its own: it reads the covered page's list, a screen at a
 +// time, and shows the headings, rows, covers and filters it finds in the look of the others. A tap goes to what it was
 +// read from, so each does what it does on Spotify's page. A page with nothing to read, or one to fill in, is uncovered.
 +// Ownership and threading: OwnPage.h.
 +#import "OwnKinds.h"
++#import "OwnSheet.h"
 +#import <objc/runtime.h>
 +#import "Core/SGCore.h"
 +#import "Core/SGViewTree.h"
@@ -13252,6 +13662,7 @@ index 00000000..d9320b7f
 +}
 +
 +- (void)press:(SGROwnPart *)part inside:(SGROwnPart *)inner {
++    SGROwnSheetHold(1.5);
 +    [self reach:part inside:inner then:^(UIScrollView *list, UIView *cell, NSIndexPath *path) {
 +        if (!tap(list, cell, path, inner ?: part)) [self read:YES];
 +        // A filter changes the page it is on.
@@ -13425,6 +13836,8 @@ index 00000000..d9320b7f
 +
 +#pragma mark - Messages
 +
++static void writeOne(void) { SGROwnOpen(@"spotify:chat:create"); }
++
 +// Spotify's conversations, with a button for a new one. A conversation itself is OwnCover.x's.
 +@interface SGROwnChatsPage : SGROwnMirrorPage
 +@end
@@ -13439,6 +13852,39 @@ index 00000000..d9320b7f
 +- (void)giveUp {
 +    [self stop];
 +    self.blocks = @[[[SGROwnTitle alloc] initWithText:@"Messages"], [[SGROwnWords alloc] initWithText:@"No messages yet. Start one with the button above."]];
++    [self ready:YES];
++}
++@end
++
++// The same in a sheet of its own, where it does not lie over Spotify's page.
++@implementation SGROwnChatsSheet { BOOL _came; }
++- (void)viewDidLoad {
++    self.small = @"Messages";
++    [super viewDidLoad];
++    SGRExploreRound *write = [[SGRExploreRound alloc] initWithSymbol:@"square.and.pencil" size:16 label:@"New message"];
++    [write addAction:[UIAction actionWithHandler:^(UIAction *action) { writeOne(); }] forControlEvents:UIControlEventTouchUpInside];
++    self.barButtons = @[write];
++    if (!self.blocks.count) self.blocks = @[[[SGROwnTitle alloc] initWithText:@"Messages"]];
++}
++- (void)read:(BOOL)fresh {
++    if (self.theirs) [super read:fresh];
++    else if (_came) [self giveUp];
++}
++- (void)arrive:(UIViewController *)page {
++    _came = YES;
++    self.theirs = page;
++    [self loadViewIfNeeded];
++    [self read:YES];
++}
++// A conversation that was had meanwhile is there on the way back.
++- (void)viewWillAppear:(BOOL)animated {
++    [super viewWillAppear:animated];
++    if (_came && self.theirs) [self readAgain];
++}
++- (void)giveUp {
++    [self stop];
++    SGROwnWords *none = [[SGROwnWords alloc] initWithText:@"No messages yet. Send a song, a playlist or a podcast to a friend, and your conversations are kept here."];
++    self.blocks = @[[[SGROwnTitle alloc] initWithText:@"Messages"], none, [[SGROwnGo alloc] initWithText:@"New message" symbol:@"square.and.pencil" tapped:^{ writeOne(); }]];
 +    [self ready:YES];
 +}
 +@end
@@ -13561,10 +14007,10 @@ index 00000000..d9320b7f
 +}
 diff --git a/tweak/Sources/Redesigned/Own/OwnPage.h b/tweak/Sources/Redesigned/Own/OwnPage.h
 new file mode 100644
-index 00000000..1a07f850
+index 00000000..96889228
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnPage.h
-@@ -0,0 +1,83 @@
+@@ -0,0 +1,86 @@
 +// A page of the mod's own in place of one of Spotify's: blocks (OwnParts.h) over rows, on the gray ground with the song's
 +// color, under a bar of its own. OwnCover.x lays it over Spotify's page before that one is seen and keeps it there; the
 +// covered page goes on working, and its buttons are what Save, Download, Follow and the dots press.
@@ -13603,6 +14049,9 @@ index 00000000..1a07f850
 +// For the kinds of page: reads what it shows, then -ready: with whether there is something to show.
 +- (void)read:(BOOL)fresh;
 +- (void)ready:(BOOL)shown;
++// Something was made, saved or taken out of the library: a page that shows it reads what is kept of it now.
++- (void)libraryChanged;
++@property (nonatomic) BOOL live;   // it shows the library, which is looked at again for as long as the page is on the screen
 +- (void)readAgain;   // what pulling the page down does
 +- (void)pick:(NSString *)uri at:(NSUInteger)index;
 +- (void)resize;
@@ -13650,11 +14099,13 @@ index 00000000..1a07f850
 +SGROwnPage *SGROwnPageOver(UIViewController *page);
 diff --git a/tweak/Sources/Redesigned/Own/OwnPage.m b/tweak/Sources/Redesigned/Own/OwnPage.m
 new file mode 100644
-index 00000000..659a10ae
+index 00000000..026f8d1c
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnPage.m
-@@ -0,0 +1,576 @@
+@@ -0,0 +1,625 @@
 +#import "OwnPage.h"
++#import "OwnData.h"
++#import "OwnSheet.h"
 +#import <objc/runtime.h>
 +#import "Core/SGCore.h"
 +#import "Core/SGVisualMode.h"
@@ -13725,7 +14176,8 @@ index 00000000..659a10ae
 +    NSMutableDictionary<NSString *, NSArray *> *_shelved;
 +    NSString *_playing;
 +    CGFloat _laidWide;
-+    BOOL _has, _reading;
++    BOOL _has, _reading, _missed;
++    NSTimer *_look;
 +    NSInteger _hides;
 +}
 +
@@ -13805,6 +14257,10 @@ index 00000000..659a10ae
 +        [self.view addSubview:each];
 +    }
 +    SGAddPlayerStateObserver(self);
++    if (_live) {
++        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(changedThere:) name:SGROwnLibraryChanged object:nil];
++        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(lookAgain) name:UIApplicationDidBecomeActiveNotification object:nil];
++    }
 +    _playing = SGURIString(SGPlayerState().track.URI);
 +    [self lay];
 +    [self begin:NO];
@@ -13818,6 +14274,16 @@ index 00000000..659a10ae
 +}
 +
 +- (void)read:(BOOL)fresh { [self ready:YES]; }
++
++- (void)changedThere:(NSNotification *)note {
++    if (!_has) return;
++    // Out of sight it is put right on the way back.
++    if (self.view.window) [self libraryChanged];
++    else _missed = YES;
++}
++- (void)libraryChanged { [self read:NO]; }
++- (void)lookAgain { if (self.view.window) SGROwnLibraryCheck(); }
++- (void)dealloc { [_look invalidate]; }
 +
 +- (void)ready:(BOOL)shown {
 +    _reading = NO;
@@ -13885,28 +14351,58 @@ index 00000000..659a10ae
 +    [self hideTheirBar];
 +    [self showBack];
 +    if (!_has && !_reading) [self begin:NO];
++    else if (_missed) [self libraryChanged];
++    _missed = NO;
++    if (_has && self.root && !animated && !self.transitionCoordinator) [self comeBack];
++}
++// Another tab was there: the page takes its place softly and not from one frame to the next.
++- (void)comeBack {
++    CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
++    fade.fromValue = @0;
++    fade.duration = 0.2;
++    fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
++    [_list.layer addAnimation:fade forKey:@"uxvify.back.fade"];
++    if (SGRReduceMotion()) return;
++    CABasicAnimation *rise = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
++    rise.fromValue = @10;
++    rise.toValue = @0;
++    rise.additive = YES;
++    rise.duration = 0.36;
++    rise.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.16 :1 :0.3 :1];
++    [_list.layer addAnimation:rise forKey:@"uxvify.back.rise"];
 +}
 +- (void)viewDidAppear:(BOOL)animated {
 +    [super viewDidAppear:animated];
 +    [self hideTheirBar];
 +    [self.view setNeedsLayout];
++    if (!_live) return;
++    if (_has) SGROwnLibraryCheck();
++    __weak SGROwnPage *weakSelf = self;
++    [_look invalidate];
++    _look = [NSTimer scheduledTimerWithTimeInterval:15 repeats:YES block:^(NSTimer *timer) { [weakSelf lookAgain]; }];
++    _look.tolerance = 3;
 +}
 +// The bar is the whole stack's: the next page finds it as it was.
 +- (void)viewWillDisappear:(BOOL)animated {
 +    [super viewWillDisappear:animated];
 +    self.navigationController.navigationBar.alpha = 1;
++    [_look invalidate];
++    _look = nil;
 +}
 +- (void)hideTheirBar {
 +    UINavigationController *stack = self.navigationController;
 +    // Whatever Spotify does with it meanwhile, nothing of it is seen over this page.
-+    if (stack && self.view.window && stack.topViewController == (self.theirs ?: self) && stack.navigationBar.alpha > 0) stack.navigationBar.alpha = 0;
++    if (stack && self.view.window && stack.topViewController == [self onStack] && stack.navigationBar.alpha > 0) stack.navigationBar.alpha = 0;
 +    if (stack && !self.view.hidden && !stack.navigationBarHidden && _hides++ < kMostHides) [stack setNavigationBarHidden:YES animated:NO];
 +}
++
++// What stands on the stack for this page: the one it lies over, or itself.
++- (UIViewController *)onStack { return self.theirs && self.parentViewController == self.theirs ? self.theirs : self; }
 +
 +// The first page of something that came up over the app is closed, not gone back from.
 +- (void)showBack {
 +    UINavigationController *stack = self.navigationController;
-+    UIViewController *mine = self.theirs ?: self;
++    UIViewController *mine = [self onStack];
 +    _closes = !self.first && (!stack || stack.viewControllers.firstObject == mine) && (stack.presentingViewController || mine.presentingViewController) && !stack.tabBarController;
 +    _back.hidden = self.first || (self.root && !_closes);
 +    UIImageSymbolConfiguration *look = [UIImageSymbolConfiguration configurationWithPointSize:_closes ? 15 : 17 weight:UIImageSymbolWeightSemibold];
@@ -13914,7 +14410,9 @@ index 00000000..659a10ae
 +    _back.accessibilityLabel = _closes ? @"Close" : @"Back";
 +}
 +- (void)goBack {
-+    if (_closes) [(self.navigationController ?: self.theirs ?: self) dismissViewControllerAnimated:YES completion:nil];
++    SGROwnSheet *sheet = SGROwnSheetNow();
++    if (_closes && sheet.stack == self.navigationController) [sheet close];
++    else if (_closes) [(self.navigationController ?: self.theirs ?: self) dismissViewControllerAnimated:YES completion:nil];
 +    else [self.navigationController popViewControllerAnimated:YES];
 +}
 +- (void)push:(SGROwnPage *)page { [self.navigationController pushViewController:page animated:YES]; }
@@ -14232,10 +14730,10 @@ index 00000000..659a10ae
 +@end
 diff --git a/tweak/Sources/Redesigned/Own/OwnParts.h b/tweak/Sources/Redesigned/Own/OwnParts.h
 new file mode 100644
-index 00000000..0230ef8e
+index 00000000..afcf1610
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnParts.h
-@@ -0,0 +1,94 @@
+@@ -0,0 +1,106 @@
 +// The pieces the mod's own pages are laid out of (OwnPage.h), in the look of Explore/ExploreParts.h: blocks that stand one
 +// under another over a page's rows, and the row itself.
 +// Threading: main thread only.
@@ -14274,6 +14772,18 @@ index 00000000..0230ef8e
 +// A button as wide as its words, on glass, in the middle of the page: what leads on from here.
 +@interface SGROwnGo : SGROwnBlock
 +- (instancetype)initWithText:(NSString *)text symbol:(NSString *)symbol tapped:(dispatch_block_t)tapped;
++@end
++
++// Numbers beside each other, each over what it counts; one with something to open answers a tap.
++@interface SGROwnFigures : SGROwnBlock
++- (instancetype)initWithNames:(NSArray<NSString *> *)names;
++- (void)put:(NSString *)figure at:(NSUInteger)index;
++- (void)open:(dispatch_block_t)open at:(NSUInteger)index;
++@end
++
++// Three faces that share the page's width, in their order.
++@interface SGROwnTrio : SGROwnBlock
++- (instancetype)initWithItems:(NSArray<NSDictionary *> *)items;
 +@end
 +
 +// Words of a page's own, three lines of them until they are tapped.
@@ -14332,11 +14842,12 @@ index 00000000..0230ef8e
 +NSString *SGROwnTime(NSNumber *milliseconds);
 diff --git a/tweak/Sources/Redesigned/Own/OwnParts.m b/tweak/Sources/Redesigned/Own/OwnParts.m
 new file mode 100644
-index 00000000..4bc70d98
+index 00000000..af1ae816
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnParts.m
-@@ -0,0 +1,884 @@
+@@ -0,0 +1,1004 @@
 +#import "OwnParts.h"
++#import "OwnSheet.h"
 +#import "Core/SGCore.h"
 +#import "Core/SGTopController.h"
 +#import "OwnData.h"
@@ -14379,7 +14890,9 @@ index 00000000..4bc70d98
 +
 +void SGROwnOpen(NSString *uri) {
 +    NSURL *url = uri.length ? [NSURL URLWithString:uri] : nil;
-+    if (url) SGOpenSpotifyURI(url);
++    if (!url) return;
++    SGROwnSheetHold(1.5);
++    SGOpenSpotifyURI(url);
 +}
 +
 +void SGROwnFailed(void) { SGShowToast(@"Spotify did not answer", @"Try again in a moment."); }
@@ -14506,6 +15019,122 @@ index 00000000..4bc70d98
 +    put(_button, CGRectMake(round((wide - own) / 2), 0, own, 48));
 +    static char glass;
 +    if (own > 0) SGRGlassCapsuleInside(_button, &glass, CGSizeMake(own, 48), NO);
++}
++@end
++
++@implementation SGROwnFigures {
++    NSArray<SGROwnPressed *> *_places;
++    NSArray<UILabel *> *_figures, *_names;
++    NSArray<UIView *> *_lines;
++    NSMutableDictionary<NSNumber *, dispatch_block_t> *_opens;
++}
++- (instancetype)initWithNames:(NSArray<NSString *> *)names {
++    if (!(self = [super initWithFrame:CGRectZero])) return nil;
++    self.gap = 14;
++    _opens = [NSMutableDictionary dictionary];
++    NSMutableArray *places = [NSMutableArray array], *figures = [NSMutableArray array], *under = [NSMutableArray array], *lines = [NSMutableArray array];
++    for (NSUInteger i = 0; i < names.count; i++) {
++        SGROwnPressed *place = [SGROwnPressed buttonWithType:UIButtonTypeCustom];
++        place.userInteractionEnabled = NO;
++        place.isAccessibilityElement = YES;
++        place.accessibilityLabel = names[i];
++        place.accessibilityTraits = UIAccessibilityTraitStaticText;
++        [self addSubview:place];
++        UILabel *figure = words(place, SGRMixFont(24, UIFontWeightBold), 1), *name = words(place, [UIFont systemFontOfSize:13 weight:UIFontWeightMedium], 0.6);
++        figure.text = @"–";
++        name.text = names[i];
++        figure.textAlignment = name.textAlignment = NSTextAlignmentCenter;
++        figure.adjustsFontSizeToFitWidth = name.adjustsFontSizeToFitWidth = YES;
++        figure.minimumScaleFactor = name.minimumScaleFactor = 0.6;
++        [places addObject:place];
++        [figures addObject:figure];
++        [under addObject:name];
++        if (!i) continue;
++        UIView *line = [UIView new];
++        line.backgroundColor = SGROwnInk(0.14);
++        [self addSubview:line];
++        [lines addObject:line];
++    }
++    _places = places;
++    _figures = figures;
++    _names = under;
++    _lines = lines;
++    return self;
++}
++- (void)put:(NSString *)figure at:(NSUInteger)index {
++    if (index >= _figures.count || !figure || [_figures[index].text isEqual:figure]) return;
++    if (self.window && !SGRReduceMotion()) {
++        CATransition *fade = [CATransition animation];
++        fade.type = kCATransitionFade;
++        fade.duration = 0.25;
++        [_figures[index].layer addAnimation:fade forKey:@"uxvify.figure"];
++    }
++    _figures[index].text = figure;
++    _places[index].accessibilityLabel = [NSString stringWithFormat:@"%@ %@", figure, _names[index].text];
++}
++- (void)open:(dispatch_block_t)open at:(NSUInteger)index {
++    if (index >= _places.count) return;
++    if (!_opens[@(index)]) {
++        __weak SGROwnFigures *weakSelf = self;
++        [_places[index] addAction:[UIAction actionWithHandler:^(UIAction *action) { [weakSelf opened:index]; }] forControlEvents:UIControlEventTouchUpInside];
++    }
++    _opens[@(index)] = open;
++    _places[index].userInteractionEnabled = YES;
++    _places[index].accessibilityTraits = UIAccessibilityTraitButton;
++}
++- (void)opened:(NSUInteger)index {
++    dispatch_block_t open = _opens[@(index)];
++    if (open) open();
++}
++- (CGFloat)tallFor:(CGFloat)wide { return 54; }
++- (void)layoutSubviews {
++    [super layoutSubviews];
++    CGFloat wide = self.bounds.size.width, tall = self.bounds.size.height, room = MIN(wide - 2 * SGRExploreMargin, 420), each = room / MAX((NSUInteger)1, _places.count), x = round((wide - room) / 2);
++    if (each <= 0) return;
++    BOOL right = fromRight(self);
++    for (NSUInteger i = 0; i < _places.count; i++) {
++        put(_places[i], CGRectMake(x + each * (right ? _places.count - 1 - i : i), 0, each, tall));
++        put(_figures[i], CGRectMake(6, 3, each - 12, 29));
++        put(_names[i], CGRectMake(6, 33, each - 12, 17));
++        if (i) put(_lines[i - 1], CGRectMake(x + each * i, 12, 1, tall - 24));
++    }
++}
++@end
++
++@implementation SGROwnTrio {
++    NSArray<NSDictionary *> *_items;
++    NSArray<SGROwnTile *> *_tiles;
++    CGFloat _made;
++}
++- (instancetype)initWithItems:(NSArray<NSDictionary *> *)items {
++    if (!(self = [super initWithFrame:CGRectZero])) return nil;
++    self.gap = 12;
++    _items = items.count > 3 ? [items subarrayWithRange:NSMakeRange(0, 3)] : [items copy];
++    return self;
++}
++static const CGFloat kTrioGap = 16;
++static CGFloat trioSide(CGFloat wide) { return MAX(1, MIN(150, floor((wide - 2 * SGRExploreMargin - 2 * kTrioGap) / 3))); }
++- (CGFloat)tallFor:(CGFloat)wide { return _items.count ? [SGROwnTile tallFor:trioSide(wide)] : 0; }
++- (void)layoutSubviews {
++    [super layoutSubviews];
++    CGFloat wide = self.bounds.size.width, side = trioSide(wide), all = 3 * side + 2 * kTrioGap, x = round((wide - all) / 2);
++    if (wide <= 0) return;
++    if (_made != side) {
++        _made = side;
++        for (UIView *old in _tiles) [old removeFromSuperview];
++        NSMutableArray *tiles = [NSMutableArray array];
++        for (NSDictionary *item in _items) {
++            SGROwnTile *tile = [[SGROwnTile alloc] initWithItem:item side:side];
++            NSString *uri = item[SGRExploreURI];
++            [tile addAction:[UIAction actionWithHandler:^(UIAction *action) { SGROwnOpen(uri); }] forControlEvents:UIControlEventTouchUpInside];
++            [self addSubview:tile];
++            [tile.picture load];
++            [tiles addObject:tile];
++        }
++        _tiles = tiles;
++    }
++    BOOL right = fromRight(self);
++    for (NSUInteger i = 0; i < _tiles.count; i++) put(_tiles[i], CGRectMake(x + (side + kTrioGap) * (right ? 2 - i : i), 0, side, self.bounds.size.height));
 +}
 +@end
 +
@@ -14885,7 +15514,8 @@ index 00000000..4bc70d98
 +    _title.textAlignment = _line.textAlignment = artist ? NSTextAlignmentNatural : NSTextAlignmentCenter;
 +    [self setNeedsLayout];
 +}
-+static CGFloat coverFor(CGFloat wide) { return MIN(260, round(wide * 0.64)); }
++// A listener's picture is a face, not a record: it leaves room for what is under it.
++- (CGFloat)coverFor:(CGFloat)wide { return _round ? MIN(168, round(wide * 0.42)) : MIN(260, round(wide * 0.64)); }
 +static const CGFloat kArtistPlay = 52, kArtistShuffle = 44;
 +static CGFloat artistTall(CGFloat wide) { return MIN(round(wide * 1.12), 520); }
 +// What the buttons beside an artist's name leave of the line.
@@ -14915,7 +15545,7 @@ index 00000000..4bc70d98
 +}
 +- (CGFloat)tallFor:(CGFloat)wide {
 +    if (_artist) return artistTall(wide);
-+    CGFloat names = coverFor(wide) + 18 + [self wordsTall:wide];
++    CGFloat names = [self coverFor:wide] + 18 + [self wordsTall:wide];
 +    return _play.hidden && _save.hidden ? names + 6 : names + 18 + 50 + 6;
 +}
 +- (void)layoutSubviews {
@@ -14935,7 +15565,7 @@ index 00000000..4bc70d98
 +        _by.hidden = _line.hidden = YES;
 +        return;
 +    } else {
-+        CGFloat side = coverFor(wide);
++        CGFloat side = [self coverFor:wide];
 +        put(_picture, CGRectMake((CGFloat)floor((wide - side) / 2), 0, side, side));
 +        _picture.layer.cornerRadius = _round ? side / 2 : 25;
 +        y = side + 18;
@@ -15220,12 +15850,371 @@ index 00000000..4bc70d98
 +    put(_by, at(left, middle + 2, room, 17));
 +}
 +@end
+diff --git a/tweak/Sources/Redesigned/Own/OwnSheet.h b/tweak/Sources/Redesigned/Own/OwnSheet.h
+new file mode 100644
+index 00000000..0077ad00
+--- /dev/null
++++ b/tweak/Sources/Redesigned/Own/OwnSheet.h
+@@ -0,0 +1,36 @@
++// A sheet of the mod's over the app, with a stack of its own in it: Settings and Messages come up this way from the account
++// sheet, and whatever page of Spotify's is asked for while one is up goes on its stack, in the mod's look, and not on the
++// tab's under it. The page of Spotify's that a sheet is about can be kept in it out of sight: it goes on working there, is
++// read, and its rows are what the sheet's press.
++// Ownership: what presents the sheet holds it. Threading: main thread only.
++#import "OwnPage.h"
++
++@interface SGROwnSheet : UIViewController
++@property (nonatomic, readonly) UINavigationController *stack;
++@property (nonatomic, readonly) UIViewController *kept;
++- (void)keep:(UIViewController *)page;
++- (void)close;
++@end
++
++// Brings `first` up in a sheet over whatever is on top, once that is done coming or going.
++SGROwnSheet *SGROwnSheetWith(UIViewController *first);
++// The one that is up and not on its way down.
++SGROwnSheet *SGROwnSheetNow(void);
++// For the next `seconds` nothing of Spotify's takes the sheet down: its links first close what is over the app.
++void SGROwnSheetHold(NSTimeInterval seconds);
++BOOL SGROwnSheetHolds(UIViewController *controller);
++// Where Spotify's stack is about to put `page`: YES when it went to a sheet instead.
++BOOL SGROwnSheetTakes(UIViewController *page);
++// The next page that `isIt` says YES to within `seconds` goes to `then` and nowhere else, which gets nil when none came.
++void SGROwnSheetAwait(NSTimeInterval seconds, BOOL (^isIt)(UIViewController *page, NSString *uri), void (^then)(UIViewController *page));
++
++// Something comes up over the app: NO when that is Spotify's settings with a tab press, which did not ask for them. What can
++// change the library has it looked at again.
++BOOL SGROwnPresents(UIViewController *presented);
++// Whether `page` is the one a sheet keeps out of sight, or inside it.
++BOOL SGROwnSheetKeeps(UIViewController *page);
++// Takes down everything that is over the app.
++void SGROwnSheetClear(void);
++
++// The listener's messages. `press` are ways to have Spotify open its own, tried in turn until one does.
++void SGROwnMessages(NSArray<dispatch_block_t> *press);
+diff --git a/tweak/Sources/Redesigned/Own/OwnSheet.m b/tweak/Sources/Redesigned/Own/OwnSheet.m
+new file mode 100644
+index 00000000..a1ac1e7b
+--- /dev/null
++++ b/tweak/Sources/Redesigned/Own/OwnSheet.m
+@@ -0,0 +1,311 @@
++#import "OwnSheet.h"
++#import "OwnKinds.h"
++#import "OwnData.h"
++#import <objc/runtime.h>
++#import "Core/SGCore.h"
++#import "Redesigned/Kit/SGRKit.h"
++#import "Redesigned/Kit/SGRAppleMusic.h"
++#import "Redesigned/Explore/ExploreParts.h"
++#import "Settings/SGPage.h"
++#import "Settings/SGPageStyle.h"
++#import "Shared/ContextMenu/SGMenuPageURI.h"
++
++static __weak SGROwnSheet *sg_sheet;
++static NSTimeInterval sg_heldUntil;
++
++static NSTimeInterval now(void) { return NSProcessInfo.processInfo.systemUptime; }
++
++static NSString *addressOf(UIViewController *page) { return SGRPageURI(page, @"spt_pageURI") ?: SGRPageURI(page, @"URI"); }
++
++static BOOL holdsClass(UIViewController *page, NSString *part, int depth) {
++    if ([NSStringFromClass(page.class) containsString:part]) return YES;
++    if (depth < 5) for (UIViewController *child in page.childViewControllers) if (holdsClass(child, part, depth + 1)) return YES;
++    return NO;
++}
++
++#pragma mark - the sheet
++
++// What a page that is kept stands on: where it would put a page over itself, that goes to the sheet.
++@interface SGROwnKept : UINavigationController
++@end
++@implementation SGROwnKept
++- (void)pushViewController:(UIViewController *)page animated:(BOOL)animated {
++    if (!self.viewControllers.count || !SGROwnSheetTakes(page)) [super pushViewController:page animated:animated];
++}
++@end
++
++@interface SGROwnSheet () <UINavigationControllerDelegate, UIGestureRecognizerDelegate>
++- (void)letGo;
++- (BOOL)leaving;
++@end
++
++@implementation SGROwnSheet {
++    UIViewController *_holder;
++    BOOL _closing;
++}
++
++- (instancetype)initWithFirst:(UIViewController *)first {
++    if (!(self = [super initWithNibName:nil bundle:nil])) return nil;
++    // Marked as a stack any page of the mod's can go on.
++    _stack = SGPageStack(first);
++    _stack.delegate = self;
++    self.modalPresentationStyle = UIModalPresentationPageSheet;
++    self.sheetPresentationController.detents = @[UISheetPresentationControllerDetent.largeDetent];
++    SGPresentDark(self);
++    return self;
++}
++
++- (void)viewDidLoad {
++    [super viewDidLoad];
++    SGRPaintGround(self.view);
++    [self addChildViewController:_stack];
++    _stack.view.frame = self.view.bounds;
++    _stack.view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
++    SGRPaintGround(_stack.view);
++    [self.view addSubview:_stack.view];
++    [_stack didMoveToParentViewController:self];
++    // The bar is hidden on most of these pages, and the swipe back goes with it.
++    _stack.interactivePopGestureRecognizer.delegate = self;
++}
++- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)gesture {
++    return gesture != _stack.interactivePopGestureRecognizer || (_stack.viewControllers.count > 1 && !_stack.transitionCoordinator);
++}
++- (UIStatusBarStyle)preferredStatusBarStyle { return UIStatusBarStyleLightContent; }
++
++- (void)keep:(UIViewController *)page {
++    if (_kept == page) return;
++    if (_holder) {
++        [_holder willMoveToParentViewController:nil];
++        [_holder.viewIfLoaded removeFromSuperview];
++        [_holder removeFromParentViewController];
++        _holder = nil;
++    }
++    _kept = page;
++    if (!page) return;
++    [self loadViewIfNeeded];
++    _holder = page;
++    if (![page isKindOfClass:UINavigationController.class]) {
++        SGROwnKept *holder = [[SGROwnKept alloc] initWithNibName:nil bundle:nil];
++        [holder setNavigationBarHidden:YES animated:NO];
++        [holder setViewControllers:@[page] animated:NO];
++        _holder = holder;
++    }
++    [self addChildViewController:_holder];
++    UIView *view = _holder.view;
++    view.frame = self.view.bounds;
++    view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
++    view.accessibilityElementsHidden = YES;
++    [self.view insertSubview:view belowSubview:_stack.view];
++    [_holder didMoveToParentViewController:self];
++}
++
++- (void)close {
++    _closing = YES;
++    [self.presentingViewController dismissViewControllerAnimated:YES completion:nil];
++}
++- (void)letGo { _closing = YES; }
++- (BOOL)leaving { return _closing || self.isBeingDismissed; }
++
++- (void)dress {
++    UIViewController *top = _stack.topViewController;
++    if (!top.viewIfLoaded || SGIsPage(top) || [top isKindOfClass:SGROwnPage.class]) return;
++    BOOL first = _stack.viewControllers.firstObject == top;
++    // A page of Spotify's settings is styled by itself on a tab; here it has the frame, for the bar the sheet has not.
++    if (SGROwnVerdict(top) == -2) SGROwnFramePage(top, NO);
++    else SGROwnCoverPage(top, first);
++}
++- (void)viewDidLayoutSubviews {
++    [super viewDidLayoutSubviews];
++    [self dress];
++}
++- (void)navigationController:(UINavigationController *)stack willShowViewController:(UIViewController *)page animated:(BOOL)animated {
++    if (SGIsPage(page)) {
++        stack.navigationBar.alpha = 1;
++        [stack setNavigationBarHidden:NO animated:animated];
++    } else [self dress];
++}
++- (void)navigationController:(UINavigationController *)stack didShowViewController:(UIViewController *)page animated:(BOOL)animated {
++    [self dress];
++    __weak SGROwnSheet *weakSelf = self;
++    // What a page of Spotify's is can come after the page.
++    for (NSNumber *after in @[@0.15, @0.5, @1.2])
++        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(after.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [weakSelf dress]; });
++}
++@end
++
++SGROwnSheet *SGROwnSheetNow(void) {
++    SGROwnSheet *sheet = sg_sheet;
++    return sheet && ![sheet leaving] && sheet.presentingViewController ? sheet : nil;
++}
++
++static void comeUp(SGROwnSheet *sheet, NSUInteger tries) {
++    UIViewController *top = SGTopController();
++    BOOL moving = !top || top.isBeingDismissed || top.isBeingPresented || [top isKindOfClass:UIAlertController.class] || top.transitionCoordinator != nil;
++    if (moving && tries) {
++        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ comeUp(sheet, tries - 1); });
++        return;
++    }
++    if (top && !top.isBeingDismissed) [top presentViewController:sheet animated:YES completion:nil];
++}
++
++SGROwnSheet *SGROwnSheetWith(UIViewController *first) {
++    SGROwnSheet *sheet = [[SGROwnSheet alloc] initWithFirst:first];
++    sg_sheet = sheet;
++    comeUp(sheet, 40);
++    return sheet;
++}
++
++void SGROwnSheetHold(NSTimeInterval seconds) { sg_heldUntil = MAX(sg_heldUntil, now() + seconds); }
++
++BOOL SGROwnSheetHolds(UIViewController *controller) {
++    if (now() > sg_heldUntil) return NO;
++    SGROwnSheet *sheet = SGROwnSheetNow();
++    if (!sheet) return NO;
++    // A finger that pulls the sheet down has the last word.
++    for (UIGestureRecognizer *pan in sheet.presentationController.presentedView.gestureRecognizers)
++        if ([pan isKindOfClass:UIPanGestureRecognizer.class] && (pan.state == UIGestureRecognizerStateBegan || pan.state == UIGestureRecognizerStateChanged || pan.state == UIGestureRecognizerStateEnded)) return NO;
++    // What is over the sheet, or a page inside something over it, goes as it likes.
++    for (UIViewController *up = controller.presentedViewController; up; up = up.presentedViewController) if (up == sheet) return YES;
++    for (UIViewController *up = controller; up; up = up.parentViewController) if (up == sheet) return sheet.presentedViewController == nil;
++    return NO;
++}
++
++#pragma mark - what Spotify opens
++
++static BOOL isSettings(NSString *uri) { return [uri isEqual:@"spotify:settings"] || [uri isEqual:@"spotify:internal:settings"]; }
++
++static BOOL (^sg_isIt)(UIViewController *, NSString *);
++static void (^sg_then)(UIViewController *);
++static NSUInteger sg_wait;
++
++static void settle(UIViewController *page) {
++    void (^then)(UIViewController *) = sg_then;
++    sg_isIt = nil;
++    sg_then = nil;
++    sg_wait++;
++    if (then) then(page);
++}
++
++void SGROwnSheetAwait(NSTimeInterval seconds, BOOL (^isIt)(UIViewController *, NSString *), void (^then)(UIViewController *)) {
++    if (sg_then) settle(nil);
++    sg_isIt = [isIt copy];
++    sg_then = [then copy];
++    NSUInteger mine = ++sg_wait;
++    SGROwnSheetHold(seconds);
++    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (mine == sg_wait) settle(nil); });
++}
++
++BOOL SGROwnPresents(UIViewController *presented) {
++    if (!SGROwnOn() || [presented isKindOfClass:SGROwnSheet.class]) return YES;
++    // Asked for to be kept in the sheet, and brought up instead of put on a stack.
++    for (UIViewController *each in @[presented, [presented isKindOfClass:UINavigationController.class] ? ((UINavigationController *)presented).viewControllers.firstObject ?: presented : presented])
++        if (sg_isIt && !each.parentViewController && sg_isIt(each, addressOf(each))) {
++            settle(each);
++            return NO;
++        }
++    NSString *name = NSStringFromClass(presented.class);
++    UIViewController *inside = [presented isKindOfClass:UINavigationController.class] ? ((UINavigationController *)presented).viewControllers.firstObject : nil;
++    NSString *within = inside ? NSStringFromClass(inside.class) : @"";
++    for (NSString *part in @[@"CreateMenu", @"Playlist", @"Curation"])
++        if ([name containsString:part] || [within containsString:part]) {
++            SGROwnLibrarySoon();
++            break;
++        }
++    if (!SGROwnTabJustPressed()) return YES;
++    return !(isSettings(addressOf(presented)) || isSettings(addressOf(inside)) || holdsClass(presented, @"SettingsListViewController", 0));
++}
++
++BOOL SGROwnSheetKeeps(UIViewController *page) {
++    SGROwnSheet *sheet = nil;
++    for (UIViewController *up = page; up && !sheet; up = up.parentViewController) if ([up isKindOfClass:SGROwnSheet.class]) sheet = (SGROwnSheet *)up;
++    for (UIViewController *up = page; up && sheet.kept; up = up.parentViewController) if (up == sheet.kept) return YES;
++    return NO;
++}
++
++void SGROwnSheetClear(void) {
++    SGROwnSheet *sheet = SGROwnSheetNow();
++    UIViewController *under = sheet.presentingViewController;
++    if (!under) return;
++    while (under.presentingViewController) under = under.presentingViewController;
++    [sheet letGo];
++    [under dismissViewControllerAnimated:YES completion:nil];
++}
++
++static void messagesWith(UIViewController *page, NSArray<dispatch_block_t> *press);
++
++static BOOL isChats(UIViewController *page, NSString *uri) { return holdsClass(page, @"Campfire_RecentChatsPageImpl", 0); }
++
++BOOL SGROwnSheetTakes(UIViewController *page) {
++    if (!SGROwnOn() || !page || [page isKindOfClass:SGROwnPage.class]) return NO;
++    NSString *uri = addressOf(page);
++    if ([SGROwnKind(uri) isEqual:@"playlist"]) SGROwnLibrarySoon();   // one just made opens like any other
++    if (sg_isIt && sg_isIt(page, uri)) {
++        settle(page);
++        return YES;
++    }
++    SGROwnSheet *sheet = SGROwnSheetNow();
++    if (sheet) {
++        if (isSettings(uri)) return YES;   // it is what the sheet shows
++        // What a link of the sheet's leads to. Music's own pages belong to the app: the sheet makes way for them.
++        NSString *kind = SGROwnKind(uri);
++        if (!SGIsPage(page) && kind && ![kind isEqual:@"user"]) {
++            SGROwnSheetClear();
++            return NO;
++        }
++        [sheet.stack pushViewController:page animated:YES];
++        return YES;
++    }
++    if (SGIsPage(page)) return NO;
++    if (isSettings(uri) && SGROwnTabJustPressed()) {
++        SGLog(@"own pages: settings came up with a tab press, and were left out");
++        return YES;
++    }
++    if (isSettings(uri) && SGRMixSettings()) {
++        SGOpenSettingsSheet(page);
++        return YES;
++    }
++    if (isChats(page, uri)) {
++        messagesWith(page, nil);
++        return YES;
++    }
++    return NO;
++}
++
++#pragma mark - messages
++
++// One way after another until Spotify's page of messages came.
++static void ask(__weak SGROwnChatsSheet *page, NSArray<dispatch_block_t> *press, NSUInteger index) {
++    if (!page) return;
++    if (index >= press.count) {
++        [page arrive:nil];
++        return;
++    }
++    SGROwnSheetAwait(1.6, ^BOOL(UIViewController *each, NSString *uri) { return isChats(each, uri); }, ^(UIViewController *came) {
++        if (!came) {
++            ask(page, press, index + 1);
++            return;
++        }
++        [SGROwnSheetNow() keep:came];
++        [page arrive:came];
++    });
++    press[index]();
++}
++
++static void messagesWith(UIViewController *page, NSArray<dispatch_block_t> *press) {
++    SGROwnChatsSheet *mine = [[SGROwnChatsSheet alloc] initWithURI:@"uxvify:messages"];
++    SGROwnSheet *sheet = SGROwnSheetWith(mine);
++    if (page) {
++        [sheet keep:page];
++        [mine arrive:page];
++        return;
++    }
++    __weak SGROwnChatsSheet *weakMine = mine;
++    // Once the sheet stands: what Spotify opens finds it there.
++    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.55 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ ask(weakMine, press, 0); });
++}
++
++void SGROwnMessages(NSArray<dispatch_block_t> *press) {
++    NSMutableArray *all = [NSMutableArray arrayWithArray:press ?: @[]];
++    for (NSString *uri in @[@"spotify:chat-list", @"spotify:messages"]) [all addObject:^{ SGROwnOpen(uri); }];
++    messagesWith(nil, all);
++}
 diff --git a/tweak/Sources/Redesigned/Own/OwnTabs.m b/tweak/Sources/Redesigned/Own/OwnTabs.m
 new file mode 100644
-index 00000000..3619f962
+index 00000000..c97d5659
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnTabs.m
-@@ -0,0 +1,727 @@
+@@ -0,0 +1,756 @@
 +#import "OwnKinds.h"
 +#import "Core/SGCore.h"
 +#import "Redesigned/Home/HomeMix.h"
@@ -15241,14 +16230,20 @@ index 00000000..3619f962
 +
 +static __weak UIView *sg_drawer;
 +
-+static NSTimeInterval sg_asked;
++static NSTimeInterval sg_asked;   // when the picture was tapped; 0 once that was answered
++static NSTimeInterval sg_tabbed;
 +
 +BOOL SGROwnStrayAccount(void) {
-+    if (!SGROwnOn() || NSProcessInfo.processInfo.systemUptime - sg_asked < 4) return NO;
-+    UIViewController *top = SGTopController();
-+    UINavigationController *stack = [top isKindOfClass:UINavigationController.class] ? (UINavigationController *)top : top.navigationController;
-+    return SGROwnPageOver(stack.topViewController ?: top) != nil;
++    if (!SGROwnOn()) return NO;
++    BOOL asked = sg_asked > 0 && NSProcessInfo.processInfo.systemUptime - sg_asked < 4;
++    sg_asked = 0;
++    return !asked;
 +}
++void SGROwnTabPressed(void) {
++    sg_asked = 0;
++    sg_tabbed = NSProcessInfo.processInfo.systemUptime;
++}
++BOOL SGROwnTabJustPressed(void) { return sg_tabbed > 0 && NSProcessInfo.processInfo.systemUptime - sg_tabbed < 2; }
 +
 +void SGROwnAccount(SGROwnPage *page) {
 +    sg_asked = NSProcessInfo.processInfo.systemUptime;
@@ -15277,6 +16272,7 @@ index 00000000..3619f962
 +
 +- (void)viewDidLoad {
 +    self.small = @"Home";
++    self.live = YES;
 +    _shelves = [NSMutableDictionary dictionary];
 +    _title = [[SGROwnTitle alloc] initWithText:@"Home"];
 +    showFace(self, _title);
@@ -15349,16 +16345,7 @@ index 00000000..3619f962
 +            });
 +        });
 +    });
-+    ask(@"Your playlists", ^(void (^take)(NSArray<NSDictionary *> *)) {
-+        SGROwnPlaylists(fresh, ^(NSArray<NSDictionary *> *playlists) {
-+            NSMutableArray *items = [NSMutableArray arrayWithObject:@{SGRExploreURI: SGROwnLiked, SGRExploreTitle: @"Liked Songs", SGRExploreBy: @"Your songs"}];
-+            for (NSDictionary *each in playlists) {
-+                if (!each[SGROwnInside]) [items addObject:each];
-+                if (items.count == kShelf) break;
-+            }
-+            take(items);
-+        });
-+    });
++    ask(@"Your playlists", ^(void (^take)(NSArray<NSDictionary *> *)) { [SGROwnHomePage readLists:fresh then:take]; });
 +    ask(@"Made for you", ^(void (^take)(NSArray<NSDictionary *> *)) { [SGROwnHomePage readMade:take]; });
 +    ask(@"Artists you follow", ^(void (^take)(NSArray<NSDictionary *> *)) {
 +        SGROwnSaved(@"artist", fresh, ^(NSArray<NSString *> *uris) { SGROwnItems(uris, kShelf, take); });
@@ -15374,6 +16361,25 @@ index 00000000..3619f962
 +    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
 +        SGROwnHomePage *me = weakSelf;
 +        if (me && me->_shelves.count) [me open];
++    });
++}
++
+++ (void)readLists:(BOOL)fresh then:(void (^)(NSArray<NSDictionary *> *))take {
++    SGROwnPlaylists(fresh, ^(NSArray<NSDictionary *> *playlists) {
++        NSMutableArray *items = [NSMutableArray arrayWithObject:@{SGRExploreURI: SGROwnLiked, SGRExploreTitle: @"Liked Songs", SGRExploreBy: @"Your songs"}];
++        for (NSDictionary *each in playlists) {
++            if (!each[SGROwnInside]) [items addObject:each];
++            if (items.count == kShelf) break;
++        }
++        take(items);
++    });
++}
++- (void)libraryChanged {
++    __weak SGROwnHomePage *weakSelf = self;
++    [self soften];
++    [SGROwnHomePage readLists:NO then:^(NSArray<NSDictionary *> *items) { [weakSelf put:items under:@"Your playlists"]; }];
++    SGROwnSaved(@"artist", NO, ^(NSArray<NSString *> *uris) {
++        SGROwnItems(uris, kShelf, ^(NSArray<NSDictionary *> *items) { [weakSelf put:items under:@"Artists you follow"]; });
 +    });
 +}
 +
@@ -15414,8 +16420,9 @@ index 00000000..3619f962
 +
 +#pragma mark - Library
 +
-+@implementation SGROwnLibraryPage
++@implementation SGROwnLibraryPage { NSArray<NSDictionary *> *_lately; }
 +- (void)viewDidLoad {
++    self.live = YES;
 +    self.small = @"Library";
 +    SGROwnTitle *title = [[SGROwnTitle alloc] initWithText:@"Library"];
 +    showFace(self, title);
@@ -15460,7 +16467,9 @@ index 00000000..3619f962
 +    });
 +}
 +- (void)showLately:(NSArray<NSDictionary *> *)items {
-+    if (!items.count) return;
++    if (!items.count || [_lately isEqual:items]) return;
++    if (_lately) [self soften];
++    _lately = [items copy];
 +    SGROwnTiles *tiles = [[SGROwnTiles alloc] initWithItems:items grid:YES];
 +    __weak SGROwnLibraryPage *weakSelf = self;
 +    tiles.picked = ^(NSDictionary *item) {
@@ -15527,12 +16536,13 @@ index 00000000..3619f962
 +
 +#pragma mark - one kind of the library
 +
-+@implementation SGROwnSavedPage
++@implementation SGROwnSavedPage { BOOL _shown; }
 +- (NSString *)titled {
 +    return @{@"spotify:collection:albums": @"Albums", @"spotify:collection:artists": @"Artists", @"spotify:collection:podcasts": @"Podcasts",
 +             @"spotify:collection:your-episodes": @"Saved episodes"}[self.uri] ?: @"Playlists";
 +}
 +- (void)viewDidLoad {
++    self.live = YES;
 +    self.small = [self titled];
 +    SGROwnTitle *title = [[SGROwnTitle alloc] initWithText:[self titled]];
 +    self.blocks = @[title];
@@ -15549,7 +16559,9 @@ index 00000000..3619f962
 +        SGROwnPlaylists(fresh, ^(NSArray<NSDictionary *> *playlists) {
 +            NSMutableDictionary *named = [NSMutableDictionary dictionary];
 +            for (NSDictionary *each in playlists) named[each[SGRExploreURI]] = each;
-+            weakSelf.named = named;
++            SGROwnSavedPage *me = weakSelf;
++            if (playlists && me->_shown && (![me.named isEqual:named] || ![me.rows isEqual:[playlists valueForKey:SGRExploreURI]])) [me soften];
++            if (me && ![me.named isEqual:named] && (playlists || !me->_shown)) me.named = named;
 +            [weakSelf take:playlists ? [playlists valueForKey:SGRExploreURI] : nil];
 +        });
 +        return;
@@ -15561,6 +16573,12 @@ index 00000000..3619f962
 +    });
 +}
 +- (void)take:(NSArray<NSString *> *)uris {
++    // No answer this time: what stands there stays.
++    if (!uris && _shown) {
++        [self ready:NO];
++        return;
++    }
++    _shown = uris != nil;
 +    self.rows = uris;
 +    [self ready:uris != nil];
 +    if (uris && !uris.count) self.feet = @[[[SGROwnWords alloc] initWithText:@"Nothing here yet."]];
@@ -16188,10 +17206,10 @@ index 00000000..d58205a6
 +void SGRAccountList(UICollectionView *list);
 diff --git a/tweak/Sources/Redesigned/Pages/AccountSheet.x b/tweak/Sources/Redesigned/Pages/AccountSheet.x
 new file mode 100644
-index 00000000..d017cfcb
+index 00000000..7c678010
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Pages/AccountSheet.x
-@@ -0,0 +1,767 @@
+@@ -0,0 +1,851 @@
 +// Spotify presents its side drawer over the app: a hosting controller whose container (SideDrawer_ECMKit.
 +// SideDrawerContainer, id=SideDrawerView) is most of a phone wide and holds the list's controller
 +// (SideDrawer_ListPageImpl.ListViewController), its view the profile over SideDrawerListCollectionView. The controllers,
@@ -16216,6 +17234,9 @@ index 00000000..d017cfcb
 +#import "Redesigned/Kit/SGRSurface.h"
 +#import "Redesigned/Own/OwnKinds.h"
 +#import "Redesigned/Own/OwnPage.h"
++#import "Redesigned/Own/OwnSheet.h"
++#import "Settings/SGPage.h"
++#import "Shared/SpotifyControls/SGControlActivation.h"
 +#import "Settings/SGPageStyle.h"
 +
 +static const CGFloat kBarHeight = 60, kBadgeHeight = 36;
@@ -16274,12 +17295,13 @@ index 00000000..d017cfcb
 +@end
 +
 +static void fillSheet(SGRAccountBar *bar);
++static void openMessages(UIView *page);
 +
 +@implementation SGRAccountBar {
 +    UIView *_badge, *_surface;
 +    UIImageView *_sparkles;
 +    UILabel *_title;
-+    SGRGlyphButton *_close;
++    SGRGlyphButton *_close, *_messages;
 +}
 +
 +- (instancetype)initWithHost:(UIViewController *)host {
@@ -16314,6 +17336,11 @@ index 00000000..d017cfcb
 +        if (weakHost && !weakHost.isBeingDismissed) [weakHost.presentingViewController dismissViewControllerAnimated:YES completion:nil];
 +    };
 +    [self addSubview:_close];
++    _messages = [SGRGlyphButton buttonWithSymbol:@"bubble.left.and.bubble.right" pointSize:15 title:@"Messages"];
++    __weak SGRAccountBar *weakSelf = self;
++    _messages.onTap = ^{ openMessages(weakSelf.page); };
++    _messages.hidden = !SGROwnOn();
++    [self addSubview:_messages];
 +    return self;
 +}
 +
@@ -16338,6 +17365,9 @@ index 00000000..d017cfcb
 +    _title.frame = CGRectMake(rtl ? 16 : 12 + star + 6, 0, words, kBadgeHeight);
 +    _close.frame = CGRectMake(rtl ? kCardInset + safe.left : width - kCardInset - safe.right - side, (kBarHeight - side) / 2, side, side);
 +    SGRGlassInside(_close, &glassKey, side);
++    static char messagesKey;
++    _messages.frame = CGRectMake(rtl ? width - kCardInset - safe.right - side : kCardInset + safe.left, (kBarHeight - side) / 2, side, side);
++    if (!_messages.hidden) SGRGlassInside(_messages, &messagesKey, side);
 +    fillSheet(self);
 +}
 +
@@ -16642,6 +17672,72 @@ index 00000000..d017cfcb
 +    drawName(root, card, plain ? labels : @[], face, !arrow.hidden);
 +}
 +
++#pragma mark - what the rows open
++
++// The row's words, in the language the app is in only as far as Spotify names its parts: a class or an identifier says it
++// in any, the words where there is neither.
++static BOOL leadsTo(UICollectionViewCell *cell, NSString *part, NSString *word) {
++    UIView *host = cell.contentView;
++    NSString *title = SGRGroupLabels(host).firstObject.text.lowercaseString;
++    if ([title hasPrefix:word]) return YES;
++    return SGFirstView(host, ^BOOL(UIView *view) { return [view.accessibilityIdentifier containsString:part]; }) != nil;
++}
++static BOOL leadsToSettings(UICollectionViewCell *cell) { return leadsTo(cell, @"SettingsRow", @"settings"); }
++static BOOL leadsToMessages(UICollectionViewCell *cell) { return leadsTo(cell, @"MessagesRow", @"messages"); }
++
++// What a tap on the row would do, one way after another: which of them Spotify's row answers to it does not say.
++static NSArray<dispatch_block_t> *waysToPress(UICollectionViewCell *cell) {
++    __weak UICollectionViewCell *weakCell = cell;
++    return @[^{
++        UICollectionViewCell *there = weakCell;
++        UICollectionView *list = (UICollectionView *)there.superview;
++        NSIndexPath *path = [list isKindOfClass:UICollectionView.class] ? [list indexPathForCell:there] : nil;
++        id<UICollectionViewDelegate> delegate = path ? list.delegate : nil;
++        if ([delegate respondsToSelector:@selector(collectionView:didSelectItemAtIndexPath:)]) [delegate collectionView:list didSelectItemAtIndexPath:path];
++    }, ^{
++        UICollectionViewCell *there = weakCell;
++        UIView *control = SGFirstView(there.contentView, ^BOOL(UIView *view) { return [view isKindOfClass:UIControl.class] || view.gestureRecognizers.count; });
++        if (there.window) SGRActivate(control ?: there);
++    }];
++}
++
++static void openMessages(UIView *page) {
++    SGRPlayHaptic(SGRHapticSelection);
++    UICollectionView *list = (UICollectionView *)SGFirstView(page, ^BOOL(UIView *view) { return SGClassNamed(view.class, @"SideDrawerListCollectionView"); });
++    UICollectionViewCell *row = nil;
++    if ([list isKindOfClass:UICollectionView.class]) for (UICollectionViewCell *cell in list.visibleCells) if (!row && leadsToMessages(cell)) row = cell;
++    SGROwnMessages(row ? waysToPress(row) : nil);
++}
++
++// Settings and Messages are the mod's own, each in a sheet over this one. The tap is taken before Spotify's row has it.
++static void takeTap(UICollectionViewCell *cell) {
++    static char tapKey;
++    BOOL settings = SGRMixSettings() && leadsToSettings(cell), messages = !settings && leadsToMessages(cell);
++    UIButton *button = objc_getAssociatedObject(cell, &tapKey);
++    if (!SGROwnOn() || (!settings && !messages)) {
++        button.hidden = YES;
++        return;
++    }
++    if (!button) {
++        button = [UIButton buttonWithType:UIButtonTypeCustom];
++        button.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
++        objc_setAssociatedObject(cell, &tapKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++        __weak UICollectionViewCell *weakCell = cell;
++        [button addAction:[UIAction actionWithHandler:^(UIAction *action) {
++            UICollectionViewCell *there = weakCell;
++            if (!there) return;
++            SGRPlayHaptic(SGRHapticSelection);
++            if (leadsToSettings(there)) SGOpenSettingsSheet(nil);
++            else SGROwnMessages(waysToPress(there));
++        }] forControlEvents:UIControlEventTouchUpInside];
++        [cell addSubview:button];
++    }
++    button.hidden = NO;
++    button.frame = cell.bounds;
++    button.accessibilityLabel = SGRGroupLabels(cell.contentView).firstObject.text;
++    if (cell.subviews.lastObject != button) [cell bringSubviewToFront:button];
++}
++
 +#pragma mark - the rows
 +
 +@interface SGRAccountFace : UIView
@@ -16805,6 +17901,7 @@ index 00000000..d017cfcb
 +}
 +
 +static void dropFace(UICollectionViewCell *cell) {
++    takeTap(cell);
 +    SGRAccountFace *face = objc_getAssociatedObject(cell, &kFaceKey);
 +    if (!face || face.hidden) return;
 +    face.hidden = YES;
@@ -16849,7 +17946,8 @@ index 00000000..d017cfcb
 +        [cell addGestureRecognizer:press];
 +    }
 +    if (face.superview != cell) [cell addSubview:face];
-+    if (cell.subviews.lastObject != face) [cell bringSubviewToFront:face];
++    if ([cell.subviews indexOfObjectIdenticalTo:face] + 2 < cell.subviews.count) [cell bringSubviewToFront:face];
++    takeTap(cell);
 +    BOOL came = face.hidden;
 +    face.hidden = NO;
 +    face.frame = cell.bounds;
@@ -16921,11 +18019,15 @@ index 00000000..d017cfcb
 +    if (isDrawer(presented)) {
 +        // Over a page of the mod's only its own profile picture opens it.
 +        if (SGROwnStrayAccount()) {
-+            SGLog(@"redesign account: the drawer came up unasked and was left out");
++            SGLog(@"redesign account: the drawer came up though nothing asked for it, and was left out");
 +            if (completion) completion();
 +            return;
 +        }
 +        dressSheet(presented);
++    } else if (!SGROwnPresents(presented)) {
++        SGLog(@"own pages: %@ was not to come up by itself", NSStringFromClass(presented.class));
++        if (completion) completion();
++        return;
 +    }
 +    %orig;
 +}
@@ -18831,7 +19933,7 @@ index 502631ef..503d2ac0 100644
  }
  
 diff --git a/tweak/Sources/Redesigned/Player/PlayerControls.x b/tweak/Sources/Redesigned/Player/PlayerControls.x
-index 2253978d..9a35bfdd 100644
+index 2253978d..ac6bda3e 100644
 --- a/tweak/Sources/Redesigned/Player/PlayerControls.x
 +++ b/tweak/Sources/Redesigned/Player/PlayerControls.x
 @@ -22,6 +22,7 @@
@@ -18897,7 +19999,15 @@ index 2253978d..9a35bfdd 100644
  static const NSUInteger kScrubUnitReach = 6;
  static char kScrubTakeKey, kScrubTakeLabelKey, kScrubRemainingKey, kScrubRemainingLabelKey, kScrubSegmentTitleKey, kScrubColorKey;
  static __weak UISlider *sg_scrubSlider;
-@@ -2111,8 +2128,9 @@ static Class sg_episodeSlider, sg_episodeAudio;
+@@ -2101,6 +2118,7 @@ static Class sg_episodeSlider, sg_episodeAudio;
+     if (!SGRedesignedUI()) return;
+     SGAudioQualitySetRedesignedGlass(SGRGlassEffect, SGRStoredGlassMaterial() == SGRGlassMaterialClear);
+     SGAudioQualitySetRedesignedMenu(SGRQualityMenu, SGRQualityNextText, SGRChorusFitsBeside, SGRChipTakesTouches);
++    SGAudioQualitySetRedesignedLabel(SGRQualityEnabledText);
+     SGRChorusStart();
+     sg_mixProgress = SGFlag(SGKeyAutoMixShowProgress, NO);
+     [NSNotificationCenter.defaultCenter addObserverForName:UIAccessibilityDarkerSystemColorsStatusDidChangeNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+@@ -2111,8 +2129,9 @@ static Class sg_episodeSlider, sg_episodeAudio;
          sg_mixRevision++;
      }];
      %init;
@@ -18933,10 +20043,10 @@ index 720e2ab4..7329ac58 100644
          name.accessibilityIdentifier = @"retrine.player.deviceName";
 diff --git a/tweak/Sources/Redesigned/Player/PlayerDock.h b/tweak/Sources/Redesigned/Player/PlayerDock.h
 new file mode 100644
-index 00000000..bc320d3e
+index 00000000..fd3cc39f
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Player/PlayerDock.h
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,29 @@
 +// The Mix look's player (Kit/SGRAppleMusic.h, SGRMixPlayer): round plates behind the controls, shuffle and repeat of the
 +// player's own, and the capsule at its foot with lyrics, sound, devices, the sleep timer and the queue.
 +//     PlayerDock.m    the plates, shuffle and repeat, the capsule and the sleep timer's menu
@@ -18959,16 +20069,19 @@ index 00000000..bc320d3e
 +CGFloat SGRMixDockX(UIView *host, SGRMixDockItem item);
 +// What is on may have changed: the plates under the buttons follow.
 +void SGRMixDockRefresh(void);
++// The player in `overlay` is coming up: its title, its bar, its buttons and what is under them fade in as they rise, one a
++// little after the other, while it grows out of the mini player.
++void SGRMixPlayerArrives(UIView *overlay);
 +
 +void SGRShowPlayerSound(void);
 +// Whether anything there is not as the song came.
 +BOOL SGRPlayerSoundChanged(void);
 diff --git a/tweak/Sources/Redesigned/Player/PlayerDock.m b/tweak/Sources/Redesigned/Player/PlayerDock.m
 new file mode 100644
-index 00000000..ab199bee
+index 00000000..4b663c1a
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Player/PlayerDock.m
-@@ -0,0 +1,288 @@
+@@ -0,0 +1,333 @@
 +#import "PlayerDock.h"
 +#import "Player.h"
 +#import "PlayerQueue.h"
@@ -18977,6 +20090,7 @@ index 00000000..ab199bee
 +#import "Redesigned/Kit/SGRGlass.h"
 +#import "Redesigned/Kit/SGRPalette.h"
 +#import "Redesigned/Kit/SGRAppleMusic.h"
++#import "Redesigned/Kit/SGRArrive.h"
 +#import "Shared/Player/PlayerState.h"
 +#import "Shared/Player/SleepTimer.h"
 +#import "Shared/SpotifyControls/SGControlActivation.h"
@@ -19257,11 +20371,63 @@ index 00000000..ab199bee
 +        else platter.alpha = alpha;
 +    }
 +}
++
++#pragma mark - coming up
++
++static const CGFloat kArriveRise = 34;
++static const CFTimeInterval kArriveStep = 0.045;
++
++// The parts of the player that stand one under another, from the title down; the cover flies by itself.
++static NSArray<UIView *> *partsIn(UIView *overlay) {
++    CGFloat wide = overlay.bounds.size.width, tall = overlay.bounds.size.height;
++    static char timeKey;
++    UIView *time = SGRFindByIdentifier(overlay, @"now-playing-time-take-label", &timeKey);
++    NSMutableArray<UIView *> *parts = [NSMutableArray array];
++    for (UIView *up = time; up.superview && up != overlay; up = up.superview) {
++        [parts removeAllObjects];
++        for (UIView *beside in up.superview.subviews)
++            if (!beside.hidden && beside.alpha > 0.01 && beside.bounds.size.width >= wide * 0.5 && beside.bounds.size.height > 8 &&
++                beside.bounds.size.height < tall * 0.45) [parts addObject:beside];
++        if (parts.count >= 3) break;
++    }
++    if (parts.count < 3) [parts removeAllObjects];
++    UIView *dock = sg_dock.superview;
++    BOOL inside = NO;
++    for (UIView *part in parts) inside = inside || [dock isDescendantOfView:part];
++    if (dock && !inside && [dock isDescendantOfView:overlay] && dock.bounds.size.height < tall * 0.45) [parts addObject:dock];
++    [parts sortUsingComparator:^NSComparisonResult(UIView *a, UIView *b) {
++        CGFloat ay = [a convertPoint:CGPointZero toView:overlay].y, by = [b convertPoint:CGPointZero toView:overlay].y;
++        return ay < by ? NSOrderedAscending : ay > by ? NSOrderedDescending : NSOrderedSame;
++    }];
++    return parts;
++}
++
++static void arriveIn(__weak UIView *overlay, NSUInteger tries) {
++    UIView *player = overlay;
++    if (!player.window) return;
++    NSArray<UIView *> *parts = partsIn(player);
++    if (parts.count) {
++        SGRArrive(parts, kArriveRise, kArriveStep);
++        return;
++    }
++    // Drawn for the first time it has its parts a pass later. After that it is too late: they would be seen, go, and come again.
++    if (tries) dispatch_async(dispatch_get_main_queue(), ^{ arriveIn(overlay, tries - 1); });
++}
++
++void SGRMixPlayerArrives(UIView *overlay) { arriveIn(overlay, 2); }
 diff --git a/tweak/Sources/Redesigned/Player/PlayerField.x b/tweak/Sources/Redesigned/Player/PlayerField.x
-index 45d6427c..6fe2e4c8 100644
+index 45d6427c..311420de 100644
 --- a/tweak/Sources/Redesigned/Player/PlayerField.x
 +++ b/tweak/Sources/Redesigned/Player/PlayerField.x
-@@ -26,6 +26,7 @@
+@@ -19,6 +19,7 @@
+ // Spotify already has for the player, from -[NPVBackgroundViewController
+ // backgroundViewModel:didChangeColor:playerState:] (objc-methods.txt:57949).
+ #import "Core/SGCore.h"
++#import "Redesigned/Home/HomeMix.h"
+ #import "Core/SGVisualMode.h"
+ #import "Core/SGPowerMode.h"
+ #import "Settings/SGModPage.h"
+@@ -26,6 +27,7 @@
  #import "Redesigned/Lyrics/LyricsLook.h"
  #import "Player.h"
  #import "Redesigned/Theme/PlayerSkin.h"
@@ -19269,7 +20435,15 @@ index 45d6427c..6fe2e4c8 100644
  #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
  #import "Shared/Player/PlayerEvents.h"
  #import "Shared/Player/SGPlayingArtwork.h"
-@@ -150,6 +151,10 @@ SGRPlayerBackgroundKind SGRPlayerBackground(void) {
+@@ -142,6 +144,7 @@ void SGRPlayerFieldMorphChanged(id morph, BOOL active) {
+     if ((sg_followedMorph == morph) == active) return;
+     sg_followedMorph = active ? morph : nil;
+     visibilityChanged();
++    SGRPlayerHoldField();
+ }
+ 
+ SGRPlayerBackgroundKind SGRPlayerBackground(void) {
+@@ -150,6 +153,10 @@ SGRPlayerBackgroundKind SGRPlayerBackground(void) {
          return mode >= SGRPlayerBackgroundStill && mode <= SGRPlayerBackgroundScene ?
              (SGRPlayerBackgroundKind)mode : SGRPlayerBackgroundScene;
      }
@@ -19280,7 +20454,7 @@ index 45d6427c..6fe2e4c8 100644
      NSInteger kind = SGInt(SGRKeyPlayerBackground, SGEnabled(SGRKeyPlayerMotion) ? SGRPlayerBackgroundColours : SGRPlayerBackgroundStill);
      return kind >= SGRPlayerBackgroundStill && kind <= SGRPlayerBackgroundPhoto ? kind : SGRPlayerBackgroundColours;
  }
-@@ -299,7 +304,7 @@ static void commitBackground(SGRPlayerBackgroundKind kind, dispatch_block_t chan
+@@ -299,7 +306,7 @@ static void commitBackground(SGRPlayerBackgroundKind kind, dispatch_block_t chan
      if (old == kind) return;
      if (!SGRPlayerBackgroundFromArtwork(kind) && SGRPlayerBackgroundFromArtwork(old))
          SGSetInt(SGRKeyPlayerArtworkBackground, old);
@@ -19289,7 +20463,16 @@ index 45d6427c..6fe2e4c8 100644
      SGRPlayerBackgroundStoredChange(old);
      if (changed) changed();
  }
-@@ -596,6 +601,31 @@ UIColor *SGRPlayerOpeningColor(void) {
+@@ -383,7 +390,7 @@ BOOL SGRPlayerNoClipHoldEnabled(void) {
+ // the field: an animated artwork's clip, which covers it (PlayerMotion.x), or the Visualizer's hills, which are
+ // the one thing moving.
+ static BOOL fieldHeld(BOOL withoutClip) {
+-    return sg_field.offscreen || SGPlayerState().isPaused || SGRPlayerSkinShowing() ||
++    return sg_followedMorph || sg_field.offscreen || SGPlayerState().isPaused || SGRPlayerSkinShowing() ||
+         SGRPlayerMotionShowing() || SGRPlayerVisualiserShowing() || SGRPlayerBackdropShowing() ||
+         (withoutClip && SGRPlayerNoClipHoldEnabled());
+ }
+@@ -596,6 +603,45 @@ UIColor *SGRPlayerOpeningColor(void) {
      return field.fieldColor ?: UIColor.blackColor;
  }
  
@@ -19299,7 +20482,7 @@ index 45d6427c..6fe2e4c8 100644
 +    static BOOL asked;
 +    if (asked) return;
 +    asked = YES;
-+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.9 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
++    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
 +        CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopDefaultMode, ^{
 +            asked = NO;
 +            if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
@@ -19311,6 +20494,20 @@ index 45d6427c..6fe2e4c8 100644
 +                                         @"star", @"star.fill", @"quote.bubble", @"quote.bubble.fill", @"list.bullet", @"airplayaudio",
 +                                         @"speaker.fill", @"speaker.wave.3.fill", @"chevron.down"])
 +                    (void)[UIImage systemImageNamed:name withConfiguration:size].CGImage;
++                if (SGRMixPlayer()) {
++                    for (NSArray *each in @[@[@19, @"slider.horizontal.3"], @[@19, @"moon"], @[@19, @"moon.fill"], @[@16, @"shuffle"], @[@16, @"sparkles"],
++                                            @[@16, @"repeat"], @[@16, @"repeat.1"]]) {
++                        UIImageSymbolConfiguration *dock = [UIImageSymbolConfiguration configurationWithPointSize:[each[0] doubleValue] weight:UIImageSymbolWeightSemibold];
++                        (void)[UIImage systemImageNamed:each[1] withConfiguration:dock].CGImage;
++                    }
++                    // The title's letters, set once, are there for the first player that draws them.
++                    UILabel *letters = [UILabel new];
++                    letters.text = @"ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789";
++                    for (UIFont *font in @[SGRMixFont(22, UIFontWeightBold), SGRMixFont(17, UIFontWeightSemibold), [UIFont systemFontOfSize:15]]) {
++                        letters.font = font;
++                        [letters sizeToFit];
++                    }
++                }
 +                [SGRPlayerQueuePage() loadViewIfNeeded];
 +            });
 +        });
@@ -19321,7 +20518,7 @@ index 45d6427c..6fe2e4c8 100644
  static SGRArtworkField *fieldIn(UIView *plane) {
      SGRArtworkField *field = objc_getAssociatedObject(plane, &kFieldKey);
      if (field) return field;
-@@ -644,6 +674,7 @@ static SGRArtworkField *fieldIn(UIView *plane) {
+@@ -644,6 +690,7 @@ static SGRArtworkField *fieldIn(UIView *plane) {
      [SGRExtraCovers() playerDidChange:(UIViewController *)self visible:NO];
      sg_closing = NO;
      visibilityChanged();
@@ -19329,7 +20526,7 @@ index 45d6427c..6fe2e4c8 100644
  }
  - (void)viewDidLayoutSubviews {
      %orig;
-@@ -652,6 +683,26 @@ static SGRArtworkField *fieldIn(UIView *plane) {
+@@ -652,6 +699,26 @@ static SGRArtworkField *fieldIn(UIView *plane) {
      SGRArtworkField *field = fieldIn(plane);
      sg_field = field;
      SGRSetNowPlayingArtworkHost(field);
@@ -19356,7 +20553,7 @@ index 45d6427c..6fe2e4c8 100644
      if (field.superview != plane) {
          // didMoveToWindow can resume a deferred cover during addSubview:. Give the field
          // its opaque backdrop (or the clip's actual fade state) before it reaches the window.
-@@ -734,6 +785,7 @@ static char kTrackMetadataKey;
+@@ -734,6 +801,7 @@ static char kTrackMetadataKey;
              sg_spotifyColorTrack = nil;
          }
          if (!track) discardPreparedField();
@@ -19741,6 +20938,41 @@ index 8157bd4d..23a28627 100644
  
  // `button`'s slot in `row`: the arranged view holding it (Spotify's ElementView).
  static UIView *slotIn(UIView *button, UIView *row) {
+diff --git a/tweak/Sources/Redesigned/Player/PlayerMorph.x b/tweak/Sources/Redesigned/Player/PlayerMorph.x
+index 1ab1520b..332e6bcf 100644
+--- a/tweak/Sources/Redesigned/Player/PlayerMorph.x
++++ b/tweak/Sources/Redesigned/Player/PlayerMorph.x
+@@ -17,6 +17,8 @@
+ #import "Redesigned/Theme/PlayerSkin.h"
+ #import "Redesigned/Theme/AppLook.h"
+ #import "PlayerCoverCD.h"
++#import "PlayerDock.h"
++#import "Redesigned/Kit/SGRAppleMusic.h"
+ 
+ extern UIView *SGRPlayerOpeningStill(UIImage *image, CGRect bounds);
+ extern UIImage *SGRPlayerOpeningArtwork(void);
+@@ -487,8 +489,11 @@ static CABasicAnimation *openingMatch(CAAnimation *source, NSString *keyPath, id
+     UIView *cardSource = SGRNowPlayingCardSource(&glass);
+     if (!SGBelowiOS26()) [self prepareLanding:cardSource glass:glass];
+     [self placeBar:bar];
+-    [self prepareShadow:glass.layer.shadowOpacity ? glass.layer : cardSource.layer];
+-    _blur = [NSClassFromString(@"CAFilter") filterWithType:@"gaussianBlur"];
++    // Opened in the Mix look, a shadow cut out of the whole screen and a blur of the whole player are left out: an older phone
++    // works both out again for every frame, and the player comes up in steps. Its parts fade and rise in instead.
++    BOOL light = route.opening && SGRMixPlayer();
++    if (!light) [self prepareShadow:glass.layer.shadowOpacity ? glass.layer : cardSource.layer];
++    if (!light) _blur = [NSClassFromString(@"CAFilter") filterWithType:@"gaussianBlur"];
+     [_blur setValue:@"sgrMorphArrival" forKey:@"name"];
+     // Normalizing the transparent mini controls makes glyph edges and the unplayed rail opaque.
+     [_blur setValue:@(route.opening) forKey:@"inputNormalizeEdges"];
+@@ -1429,6 +1434,7 @@ static void compactTransition(id transition, id<UIViewControllerContextTransitio
+             if (opening) SGRPlayerOpeningCoverChanged(overlay, YES);
+             followTransition(transition, context, route);
+             syncRoute(route,transition);
++            if (opening && !interactive && SGRMixPlayer()) SGRMixPlayerArrives(overlay);
+         }
+     } @finally {
+         if (opening && !route.morph && objc_getAssociatedObject(overlay, &kMorphOwner) == route)
 diff --git a/tweak/Sources/Redesigned/Player/PlayerMotion.x b/tweak/Sources/Redesigned/Player/PlayerMotion.x
 index 85af17a0..b7dce91a 100644
 --- a/tweak/Sources/Redesigned/Player/PlayerMotion.x
@@ -19806,8 +21038,30 @@ index 944778e1..34eca34f 100644
      [self takePicture:poster aspect:aspect];
      if (_inCover) {
          // The cover's own picture: nothing over it to keep readable, and nothing under it to fade into.
+diff --git a/tweak/Sources/Redesigned/Player/PlayerQuality.h b/tweak/Sources/Redesigned/Player/PlayerQuality.h
+index 24ebeef3..bbc43662 100644
+--- a/tweak/Sources/Redesigned/Player/PlayerQuality.h
++++ b/tweak/Sources/Redesigned/Player/PlayerQuality.h
+@@ -1,6 +1,7 @@
+ // The streaming quality menu on the redesigned player's audio quality badge (PlayerQualityMenu.x, #699/#709).
+ #import <UIKit/UIKit.h>
+ #import "Core/SGLocalize.h"
++#import "Shared/Player/AudioQualityRules.h"
+ 
+ // Spotify's streaming quality setting, as its page stores it (seen on 9.1.90 and 9.2.10): 0 automatic, then the levels
+ // of the file playing from low on. nil for a number that nothing is known of.
+@@ -27,6 +28,9 @@ static inline NSArray<NSNumber *> *SGRQualityChoices(NSString *account, NSIntege
+ }
+ 
+ UIMenu *SGRQualityMenu(void);
++// What the badge says: the level set in Spotify's settings for the connection in use, by its name there. On Automatic that
++// names none, so the one Spotify chose for the song, `tier`. Main thread.
++NSString *SGRQualityEnabledText(SGAudioTier tier);
+ // Pending "Next: <Level>" text for the redesigned badge after a pick, or nil. Main thread.
+ NSString *SGRQualityNextText(void);
+ // Another level was picked for the connection in use: until it plays, the chip says what comes next. All on the main thread.
 diff --git a/tweak/Sources/Redesigned/Player/PlayerQualityMenu.x b/tweak/Sources/Redesigned/Player/PlayerQualityMenu.x
-index 4600618c..b22ecf46 100644
+index 4600618c..565492fb 100644
 --- a/tweak/Sources/Redesigned/Player/PlayerQualityMenu.x
 +++ b/tweak/Sources/Redesigned/Player/PlayerQualityMenu.x
 @@ -9,6 +9,8 @@
@@ -19819,7 +21073,7 @@ index 4600618c..b22ecf46 100644
  #import "Player.h"
  #import "PlayerQuality.h"
  #import "PlayerReplay.h"
-@@ -174,6 +176,12 @@ static void store(NSInteger setting, BOOL cellular, BOOL online) {
+@@ -174,11 +176,70 @@ static void store(NSInteger setting, BOOL cellular, BOOL online) {
          sg_storing = NO;
          NSInteger kept = cellular ? preferences.audioPlayBitrate : preferences.audioPlayBitrateNonMetered;
          SGLog(@"redesign player: streaming quality on %@ picked %ld, stored %ld", cellular ? @"cellular" : @"Wi-Fi", (long)setting, (long)kept);
@@ -19832,7 +21086,89 @@ index 4600618c..b22ecf46 100644
          // Without a network the song could not be loaded again.
          if (kept == setting && online) dispatch_async(dispatch_get_main_queue(), ^{ SGRQualityTakenUp(setting); });
      });
-@@ -298,6 +306,8 @@ static SGRQualityMenuWatcher *sg_menuWatcher;
+ }
+ 
++#pragma mark - what the badge says
++
++static NSInteger sg_cellularLevel, sg_wifiLevel;   // as last read, 0 for Automatic and before that
++static BOOL sg_onCellular;
++static BOOL sg_reading;
++
++static void setLevels(NSInteger cellular, NSInteger wifi) {
++    if (cellular == sg_cellularLevel && wifi == sg_wifiLevel) return;
++    sg_cellularLevel = cellular;
++    sg_wifiLevel = wifi;
++    SGAudioQualityRefresh();
++}
++
++// Off the main thread: Spotify's settings can have it wait.
++static void readLevels(void) {
++    if (sg_reading) return;
++    sg_reading = YES;
++    dispatch_async(SGSpotifyPreferencesQueue(), ^{
++        SPTPreferences *preferences = SGSpotifyPreferences();
++        BOOL known = [preferences respondsToSelector:@selector(audioPlayBitrate)] && [preferences respondsToSelector:@selector(audioPlayBitrateNonMetered)];
++        NSInteger cellular = known ? preferences.audioPlayBitrate : 0, wifi = known ? preferences.audioPlayBitrateNonMetered : 0;
++        // Lowered while lossless files play; the listener's own is kept meanwhile.
++        NSArray<NSNumber *> *kept = [NSUserDefaults.standardUserDefaults arrayForKey:@"spotifyglass.lossless.savedQuality"];
++        if (kept.count == 2) {
++            if (cellular == 1) cellular = kept[0].integerValue;
++            if (wifi == 1) wifi = kept[1].integerValue;
++        }
++        dispatch_async(dispatch_get_main_queue(), ^{
++            sg_reading = NO;
++            if (known) setLevels(cellular, wifi);
++        });
++    });
++}
++
++static void followConnection(void) {
++    static nw_path_monitor_t follow;
++    follow = nw_path_monitor_create();
++    nw_path_monitor_set_queue(follow, dispatch_get_main_queue());
++    nw_path_monitor_set_update_handler(follow, ^(nw_path_t path) {
++        BOOL cellular = nw_path_uses_interface_type(path, nw_interface_type_cellular);
++        if (cellular == sg_onCellular) return;
++        sg_onCellular = cellular;
++        SGAudioQualityRefresh();
++    });
++    nw_path_monitor_start(follow);
++}
++
++NSString *SGRQualityEnabledText(SGAudioTier tier) {
++    NSInteger level = sg_onCellular ? sg_cellularLevel : sg_wifiLevel;
++    if (level < 1 || level > 5) level = tier == SGAudioTierLossless24 ? 5 : (NSInteger)tier;
++    return level < 1 ? nil : SGRQualitySettingName(level);
++}
++
+ static UIMenu *section(NSString *title, NSArray<UIMenuElement *> *rows) {
+     return [UIMenu menuWithTitle:title ?: @"" image:nil identifier:nil options:UIMenuOptionsDisplayInline children:rows];
+ }
+@@ -253,6 +314,11 @@ UIMenu *SGRQualityMenu(void) {
+ - (void)playerStateDidReport:(SPTPlayerState *)state {
+     dropNext();
+     loadAgain();
++    static NSTimeInterval read;
++    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
++    if (read && now - read < 2) return;
++    read = now;
++    readLevels();
+ }
+ @end
+ 
+@@ -268,7 +334,10 @@ UIMenu *SGRQualityMenu(void) {
+ 
+ static void storedExternally(NSInteger setting, BOOL cellular) {
+     if (sg_storing) return;   // the menu knows; one of the page's in that moment is lost, and only the chip's text with it
+-    dispatch_async(dispatch_get_main_queue(), ^{ SGRQualityStored(setting, cellular); });
++    dispatch_async(dispatch_get_main_queue(), ^{
++        SGRQualityStored(setting, cellular);
++        readLevels();
++    });
+ }
+ 
+ %group SGRQualityPrefsHook
+@@ -298,6 +367,9 @@ static SGRQualityMenuWatcher *sg_menuWatcher;
          && class_getInstanceMethod(prefs, @selector(setAudioPlayBitrateNonMetered:))) {
          %init(SGRQualityPrefsHook);
      }
@@ -19840,6 +21176,7 @@ index 4600618c..b22ecf46 100644
 +    SGForgetStreamQualityPick();
      sg_menuWatcher = [SGRQualityMenuWatcher new];
      SGAddPlayerStateObserver(sg_menuWatcher);
++    followConnection();
  }
 diff --git a/tweak/Sources/Redesigned/Player/PlayerQueue.m b/tweak/Sources/Redesigned/Player/PlayerQueue.m
 index c962a838..108b5779 100644
@@ -23636,8 +24973,21 @@ index 7fa6c02a..72c2460e 100644
  }
  
  static const CGFloat kSwatch = 16, kSwatchGap = 8;
+diff --git a/tweak/Sources/Settings/SGPage.h b/tweak/Sources/Settings/SGPage.h
+index 330123b5..d3948184 100644
+--- a/tweak/Sources/Settings/SGPage.h
++++ b/tweak/Sources/Settings/SGPage.h
+@@ -18,3 +18,8 @@ void SGRegisterPages(void);
+ void SGShowPage(UIViewController *owner, UIViewController *page);
+ // Mod Settings, pushed onto the selected tab's stack; `source` is any view on the tab bar.
+ void SGOpenModSettings(UIView *source);
++// A stack of its own for `first`, which any page of the mod's can go on.
++UINavigationController *SGPageStack(UIViewController *first);
++// All the settings in a sheet of the mod's over the app. `theirs` is Spotify's own page of them when that is what brought it
++// up: it is kept in the sheet, where its rows are read and pressed; with nil it is asked for.
++void SGOpenSettingsSheet(UIViewController *theirs);
 diff --git a/tweak/Sources/Settings/SGPage.m b/tweak/Sources/Settings/SGPage.m
-index 10716ffb..3cd51233 100644
+index 10716ffb..595c5ace 100644
 --- a/tweak/Sources/Settings/SGPage.m
 +++ b/tweak/Sources/Settings/SGPage.m
 @@ -53,15 +53,21 @@ BOOL SGIsPage(id object) {
@@ -23664,6 +25014,15 @@ index 10716ffb..3cd51233 100644
      UINavigationController *nav = page.navigationController;
      if (nav && (nav.presentingViewController.presentedViewController != nav || SAPIsFallbackPageStack(nav))) SGShowRestartBar(page, YES);
  }
+@@ -256,6 +262,8 @@ void SGRegisterPages(void) {
+     if (!SAPSpotifyPageContract(SGPage.class, YES)) SGLog(@"SPTPageController unavailable or incompatible; presenting mod pages");
+ }
+ 
++UINavigationController *SGPageStack(UIViewController *first) { return SAPFallbackPageStack(first); }
++
+ void SGShowPage(UIViewController *owner, UIViewController *page) {
+     if (!page) return;
+     if (SAPCanPushPage(owner.navigationController,page)) [owner.navigationController pushViewController:page animated:YES];
 diff --git a/tweak/Sources/Settings/SGPageStyle.h b/tweak/Sources/Settings/SGPageStyle.h
 index 523e9b05..54d96866 100644
 --- a/tweak/Sources/Settings/SGPageStyle.h
@@ -24318,7 +25677,7 @@ index f789be59..d69ba841 100644
      if (!SGWGMethodMatches(class_getInstanceMethod(state, @selector(stringForKey:)), "@", @[@"@"])) {
          SGLog(@"jam: product state string API unavailable");
 diff --git a/tweak/Sources/Shared/ListeningStats/ListeningStats.h b/tweak/Sources/Shared/ListeningStats/ListeningStats.h
-index 42c37082..86d441f2 100644
+index 42c37082..9c853c66 100644
 --- a/tweak/Sources/Shared/ListeningStats/ListeningStats.h
 +++ b/tweak/Sources/Shared/ListeningStats/ListeningStats.h
 @@ -1,20 +1,16 @@
@@ -24347,6 +25706,14 @@ index 42c37082..86d441f2 100644
  // Threading: main thread only.
  #import <UIKit/UIKit.h>
  
+@@ -31,5 +27,7 @@ void SGListeningReplayed(int64_t at);
+ SGPlayLog *SGListeningChosenLog(void);
+ void SGListeningSetDJChoice(BOOL (^chosen)(SPTPlayerTrack *track, NSString *uri));
+ NSString *SGListeningStatsSummary(void);
++// The Recap's story of the latest year with enough days in it, over `presenter`.
++void SGRecapShowLatest(UIViewController *presenter, void (^done)(BOOL shown));
+ UIViewController *SGListeningStatsPage(void);
+ void SGStatsMenuInstall(UIViewController *menu);
 diff --git a/tweak/Sources/Shared/ListeningStats/ListeningStatsPage.m b/tweak/Sources/Shared/ListeningStats/ListeningStatsPage.m
 index 12732a0d..5e281701 100644
 --- a/tweak/Sources/Shared/ListeningStats/ListeningStatsPage.m
@@ -24361,7 +25728,7 @@ index 12732a0d..5e281701 100644
                    && SGWriteHistoryJSON(snapshot, url, &error);
          dispatch_async(dispatch_get_main_queue(), ^{
 diff --git a/tweak/Sources/Shared/ListeningStats/RecapStory.m b/tweak/Sources/Shared/ListeningStats/RecapStory.m
-index 29df661f..05abb980 100644
+index 29df661f..f19c6f96 100644
 --- a/tweak/Sources/Shared/ListeningStats/RecapStory.m
 +++ b/tweak/Sources/Shared/ListeningStats/RecapStory.m
 @@ -741,7 +741,7 @@ static UIButton *storyButton(NSString *symbol, NSString *label) {
@@ -24373,11 +25740,10 @@ index 29df661f..05abb980 100644
      __weak SGRecapStoryController *weakSelf = self;
      dispatch_async(recapQueue(), ^{
          NSURL *directory = [[NSURL fileURLWithPath:NSTemporaryDirectory() isDirectory:YES] URLByAppendingPathComponent:NSUUID.UUID.UUIDString isDirectory:YES];
-@@ -946,59 +946,3 @@ UIViewController *SGRecapYearsPage(void (^importHistory)(void)) {
-     page.tiles = YES;
+@@ -947,58 +947,22 @@ UIViewController *SGRecapYearsPage(void (^importHistory)(void)) {
      return page;
  }
--
+ 
 -#pragma mark - the Recap row and the prompt
 -
 -// The prompt waits for the app to be in front with nothing presented, a few times, and gives up for this launch.
@@ -24394,7 +25760,23 @@ index 29df661f..05abb980 100644
 -    if (!clear) {
 -        if (tries > 0) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kPromptRetrySeconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
 -            promptWhenClear(recap, generation, tries - 1);
--        });
++// The story of the latest year there is enough of, over `presenter`; NO to `done` when there is none.
++void SGRecapShowLatest(UIViewController *presenter, void (^done)(BOOL shown)) {
++    __weak UIViewController *weakPresenter = presenter;
++    NSCalendar *calendar = NSCalendar.currentCalendar;
++    SGListeningRead(^(NSArray<SGPlay *> *snapshot) {
++        SGRecapYear *latest = nil;
++        for (SGRecapYear *year in SGRecapYearsAt(snapshot, NSDate.date, calendar)) if (!latest && year.eligible) latest = year;
++        if (!latest) {
++            done(NO);
++            return;
++        }
++        buildRecap(latest.interval, calendar, ^(SGRecap *recap, NSError *error) {
++            UIViewController *over = weakPresenter;
++            BOOL can = recap && over && canPresentFrom(over);
++            if (can) presentStory(recap, over);
++            done(can);
+         });
 -        return;
 -    }
 -    NSString *year = SGRecapYearTitle(recap.year, calendar);
@@ -24421,8 +25803,8 @@ index 29df661f..05abb980 100644
 -    if (!ended || !SGRecapPromptDue(ended, now, calendar, announcement(), announcedYear())) return;
 -    buildRecap(ended, calendar, ^(SGRecap *recap, NSError *error) {
 -        if (recap.eligible && recap.cards.count) promptWhenClear(recap, SGListeningLog().playsGeneration, kPromptTries);
--    });
--}
+     });
+ }
 -
 -__attribute__((constructor)) static void sg_recapAnnouncement(void) {
 -    __block id token = [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:nil
@@ -24670,7 +26052,7 @@ index ceec4753..817bc3e5 100644
      }];
      return YES;
 diff --git a/tweak/Sources/Shared/Player/AudioQuality.h b/tweak/Sources/Shared/Player/AudioQuality.h
-index 86e08967..0f6cf55b 100644
+index 86e08967..40ace717 100644
 --- a/tweak/Sources/Shared/Player/AudioQuality.h
 +++ b/tweak/Sources/Shared/Player/AudioQuality.h
 @@ -15,8 +15,8 @@
@@ -24694,8 +26076,15 @@ index 86e08967..0f6cf55b 100644
  
  typedef NS_ENUM(NSInteger, SGAudioQualityTransitionStatus) {
      SGAudioQualityTransitionStatusNone,
+@@ -62,3 +65,6 @@ void SGAudioQualityRefresh(void);
+ void SGAudioQualitySetRedesignedMenu(UIMenu *(*makeMenu)(void), NSString *(*nextText)(void),
+                                      BOOL (*fitsBeside)(UIView *unit, CGFloat width, CGFloat room),
+                                      void (*registerChip)(UIView *unit, UIControl *chip));
++// The redesigned badge as a label and nothing else: it says the setting `text` gives for the tier playing, and a tap on it
++// does nothing.
++void SGAudioQualitySetRedesignedLabel(NSString *(*text)(SGAudioTier tier));
 diff --git a/tweak/Sources/Shared/Player/AudioQuality.x b/tweak/Sources/Shared/Player/AudioQuality.x
-index 75e99cf2..014efc0c 100644
+index 75e99cf2..70e785ac 100644
 --- a/tweak/Sources/Shared/Player/AudioQuality.x
 +++ b/tweak/Sources/Shared/Player/AudioQuality.x
 @@ -5,6 +5,24 @@
@@ -24781,7 +26170,17 @@ index 75e99cf2..014efc0c 100644
  }
  @end
  
-@@ -295,10 +321,206 @@ void SGAudioQualitySetRedesignedMenu(UIMenu *(*makeMenu)(void), NSString *(*next
+@@ -200,6 +226,9 @@ static UIMenu *(*sg_makeRedesignedMenu)(void);
+ static NSString *(*sg_nextText)(void);
+ static BOOL (*sg_fitsBeside)(UIView *unit, CGFloat width, CGFloat room);
+ static void (*sg_registerChip)(UIView *unit, UIControl *chip);
++static NSString *(*sg_labelText)(SGAudioTier tier);
++
++void SGAudioQualitySetRedesignedLabel(NSString *(*text)(SGAudioTier tier)) { sg_labelText = text; }
+ 
+ void SGAudioQualitySetRedesignedGlass(UIVisualEffect *(*makeEffect)(void), BOOL clearMaterial) {
+     sg_makePanelGlass = makeEffect;
+@@ -295,10 +324,206 @@ void SGAudioQualitySetRedesignedMenu(UIMenu *(*makeMenu)(void), NSString *(*next
  @end
  
  static __weak SGAudioQualityPanel *sg_panel;
@@ -24989,7 +26388,7 @@ index 75e99cf2..014efc0c 100644
      BOOL _redesigned;
  }
  
-@@ -374,7 +596,7 @@ static __weak SGAudioQualityPanel *sg_panel;
+@@ -374,7 +599,7 @@ static __weak SGAudioQualityPanel *sg_panel;
      BOOL rates = _shown.playingHz > 0 && _shown.hardwareHz > 0;
      NSMutableArray<UIView *> *rows = [NSMutableArray arrayWithObject:title];
      for (UIView *row in @[
@@ -24998,7 +26397,7 @@ index 75e99cf2..014efc0c 100644
          [self rowNamed:SGL(@"player.audio_quality.playing_rate", @"Sample rate") value:SGAudioSampleRateText(_shown.playingHz)] ?: NSNull.null,
          [self rowNamed:SGL(@"player.audio_quality.hardware_rate", @"Output") value:SGAudioSampleRateText(_shown.hardwareHz)] ?: NSNull.null,
          [self rowNamed:SGL(@"player.audio_quality.resampled", @"Resampled") value:rates ? yesNo(_shown.resampled) : nil] ?: NSNull.null,
-@@ -398,32 +620,68 @@ static UILabel *summaryLabel(NSString *text, UIFontTextStyle style, UIFontWeight
+@@ -398,32 +623,68 @@ static UILabel *summaryLabel(NSString *text, UIFontTextStyle style, UIFontWeight
      return label;
  }
  
@@ -25086,7 +26485,7 @@ index 75e99cf2..014efc0c 100644
                                         : UIEdgeInsetsMake(kPanelMargin, kPanelMargin, kPanelMargin, kPanelMargin);
      _stack.layoutMarginsRelativeArrangement = YES;
      _stack.backgroundColor = UIColor.clearColor;
-@@ -486,7 +744,9 @@ static void checkDetails(void) {
+@@ -486,7 +747,9 @@ static void checkDetails(void) {
  }
  @end
  
@@ -25097,11 +26496,22 @@ index 75e99cf2..014efc0c 100644
  
  - (instancetype)initWithFrame:(CGRect)frame {
      if (!(self = [super initWithFrame:frame])) return nil;
-@@ -529,8 +789,11 @@ static void checkDetails(void) {
+@@ -521,16 +784,20 @@ static void checkDetails(void) {
+ }
+ 
+ - (BOOL)accessibilityActivate {
+-    if (_status || sg_status || !_shown) return NO;
++    if (_status || sg_status || !_shown || (_redesigned && sg_labelText)) return NO;
+     [self sg_open];
+     return YES;
+ }
+ 
  - (void)showTier:(SGAudioTier)tier status:(SGAudioQualityTransitionStatus)status overrideText:(NSString *)overrideText {
      BOOL sameOverride = overrideText == _overrideText || [overrideText isEqualToString:_overrideText];
-     BOOL wantsMenu = _redesigned && !status && sg_makeRedesignedMenu != NULL;
+-    BOOL wantsMenu = _redesigned && !status && sg_makeRedesignedMenu != NULL;
 -    if (tier == _tier && status == _status && sameOverride && (self.showsMenuAsPrimaryAction == wantsMenu)) return;
++    BOOL plain = status || (_redesigned && sg_labelText != NULL);
++    BOOL wantsMenu = _redesigned && !plain && sg_makeRedesignedMenu != NULL;
 +    // A lossless rate is written on the badge, and is known a moment after the tier.
 +    if (tier == _tier && status == _status && sameOverride && self.showsMenuAsPrimaryAction == wantsMenu &&
 +        (!SGAudioTierIsLossless(tier) || _hz == sg_shown.playingHz)) return;
@@ -25110,7 +26520,20 @@ index 75e99cf2..014efc0c 100644
      _status = status;
      _overrideText = [overrideText copy];
      if (wantsMenu) {
-@@ -562,7 +825,8 @@ static void checkDetails(void) {
+@@ -545,9 +812,9 @@ static void checkDetails(void) {
+         self.userInteractionEnabled = NO;
+         self.menu = nil;
+         self.showsMenuAsPrimaryAction = NO;
+-        _tap.enabled = !status;
+-        self.accessibilityTraits = status ? UIAccessibilityTraitStaticText : UIAccessibilityTraitButton;
+-        self.accessibilityHint = status ? nil : SGL(@"player.audio_quality.hint", @"Shows the details");
++        _tap.enabled = !plain;
++        self.accessibilityTraits = plain ? UIAccessibilityTraitStaticText : UIAccessibilityTraitButton;
++        self.accessibilityHint = plain ? nil : SGL(@"player.audio_quality.hint", @"Shows the details");
+     }
+     if (status == SGAudioQualityTransitionStatusMixing)
+         self.accessibilityLabel = SGL(@"player.automix.mixing.accessibility", @"Mixing into the next song");
+@@ -562,7 +829,8 @@ static void checkDetails(void) {
      if (_status == SGAudioQualityTransitionStatusMixing) return SGL(@"player.automix.mixing", @"Mixing");
      if (_status == SGAudioQualityTransitionStatusCrossfading) return SGL(@"player.automix.crossfading", @"Crossfading");
      if (_overrideText.length) return _overrideText;
@@ -25120,7 +26543,18 @@ index 75e99cf2..014efc0c 100644
  }
  
  - (CGFloat)widthForText:(NSString *)text {
-@@ -928,7 +1192,7 @@ void SGAudioQualityRefresh(void) {
+@@ -830,7 +1098,9 @@ static void placeBadge(UIView *unit, BOOL redesigned, CGFloat timesDrop) {
+         CGFloat middle = (CGRectGetMinX(leading) + CGRectGetMaxX(trailing)) / 2;
+         CGFloat room = 2 * MIN(middle - CGRectGetMaxX(leading), CGRectGetMinX(trailing) - middle) - 2 * kTimeGap;
+         NSString *overrideText = SGAudioStageBadgeOverride(tier, !sg_status && SGFlag(SGKeyPlayerStageAtmos, NO) && SGStageSounds());
+-        if (redesigned && !sg_status && sg_nextText) {
++        if (redesigned && !sg_status && sg_labelText) {
++            overrideText = overrideText ?: sg_labelText(tier);
++        } else if (redesigned && !sg_status && sg_nextText) {
+             NSString *next = sg_nextText();
+             if (next.length) {
+                 CGFloat normalWidth = [badge widthForText:overrideText ?: SGAudioTierBadgeName(tier)];
+@@ -928,7 +1198,7 @@ void SGAudioQualityRefresh(void) {
  static SGAudioQualityWatcher *sg_watcher;
  
  %ctor {
