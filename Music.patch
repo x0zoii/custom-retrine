@@ -12063,7 +12063,7 @@ index 00000000..3fb870b2
 +void SGRBarFluidFollow(UIView *pane);
 diff --git a/tweak/Sources/Redesigned/NowPlayingBar/BarFluid.m b/tweak/Sources/Redesigned/NowPlayingBar/BarFluid.m
 new file mode 100644
-index 00000000..a69ab8f7
+index 00000000..9e057cf3
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/NowPlayingBar/BarFluid.m
 @@ -0,0 +1,345 @@
@@ -12252,7 +12252,7 @@ index 00000000..a69ab8f7
 +    put(_near, size.width * 0.28, middle + size.height * 0.2, near);
 +    put(_far, size.width * 0.74, middle - size.height * 0.25, far);
 +    [CATransaction commit];
-+    if (wider) [self move:YES];
++    if (wider) [self flow:YES];
 +}
 +- (void)didMoveToWindow {
 +    [super didMoveToWindow];
@@ -12313,7 +12313,7 @@ index 00000000..a69ab8f7
 +    move.removedOnCompletion = NO;
 +    [layer addAnimation:move forKey:path];
 +}
-+- (void)move:(BOOL)again {
++- (void)flow:(BOOL)again {
 +    if (SGRReduceMotion() || SGRMotionHeldForPowerOrHeat()) {
 +        for (CALayer *layer in @[_whole, _near, _far]) [layer removeAllAnimations];
 +        return;
@@ -12329,7 +12329,7 @@ index 00000000..a69ab8f7
 +    turn(_far, @"position.x", @(_size.width * 0.92), @(_size.width * 0.42), 17 * pace, YES);
 +}
 +- (void)follow {
-+    [self move:NO];
++    [self flow:NO];
 +    BOOL run = flows(), runs = _stage.speed > 0;
 +    if (run == runs) return;
 +    [CATransaction begin];
