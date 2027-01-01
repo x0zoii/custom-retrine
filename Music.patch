@@ -9035,10 +9035,10 @@ index 8b7d15d1..97d184ff 100644
      watchCard(container.view, frame, radius);
 diff --git a/tweak/Sources/Redesigned/Own/OwnCover.x b/tweak/Sources/Redesigned/Own/OwnCover.x
 new file mode 100644
-index 00000000..d8249683
+index 00000000..ea9c7432
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnCover.x
-@@ -0,0 +1,84 @@
+@@ -0,0 +1,100 @@
 +// Lays the mod's own pages over Spotify's (OwnPage.h). Each of Spotify's pages goes on the stack as ever, so its links, its
 +// tab and the way back stay what they are, and the mod's page covers it in the same pass, before it is drawn.
 +// Threading: main thread only.
@@ -9065,7 +9065,7 @@ index 00000000..d8249683
 +    return nil;
 +}
 +
-+static char ownKey;
++static char ownKey, leftKey;   // the page over one of Spotify's, and that one is to be left alone
 +
 +SGROwnPage *SGROwnPageOver(UIViewController *page) {
 +    if ([page isKindOfClass:SGROwnPage.class]) return (SGROwnPage *)page;
@@ -9074,8 +9074,19 @@ index 00000000..d8249683
 +}
 +
 +void SGROwnCoverPage(UIViewController *page, BOOL root) {
-+    if (!SGROwnOn() || !page || [page isKindOfClass:SGROwnPage.class]) return;
++    if (!SGROwnOn() || !page || [page isKindOfClass:SGROwnPage.class] || objc_getAssociatedObject(page, &leftKey)) return;
 +    SGROwnPage *own = objc_getAssociatedObject(page, &ownKey);
++    // The address came after the page did, and there is a better one for it.
++    if ([own isKindOfClass:SGROwnMirrorPage.class] && !own.viewIfLoaded.hidden) {
++        NSString *late = SGRPageURI(page, @"spt_pageURI") ?: SGRPageURI(page, @"URI");
++        if (late && ![late isEqual:own.uri] && SGROwnPageFor(late)) {
++            [own willMoveToParentViewController:nil];
++            [own.viewIfLoaded removeFromSuperview];
++            [own removeFromParentViewController];
++            objc_setAssociatedObject(page, &ownKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++            own = nil;
++        }
++    }
 +    if (own) {
 +        UIView *view = own.viewIfLoaded;
 +        if (view.superview && view.superview.subviews.lastObject != view) [view.superview bringSubviewToFront:view];
@@ -9084,6 +9095,11 @@ index 00000000..d8249683
 +    NSString *uri = SGRPageURI(page, @"spt_pageURI") ?: SGRPageURI(page, @"URI");
 +    own = uri ? SGROwnPageFor(uri) : nil;
 +    if (!own && root && (uri = addressByClass(page, 0))) own = SGROwnPageFor(uri);
++    if (!own) {
++        BOOL waits = NO;
++        own = SGROwnMirrorFor(page, uri, &waits);
++        if (!own && !waits && uri) objc_setAssociatedObject(page, &leftKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
++    }
 +    if (!own || [page.view isKindOfClass:UIScrollView.class]) return;
 +    objc_setAssociatedObject(page, &ownKey, own, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 +    own.theirs = page;
@@ -9125,10 +9141,10 @@ index 00000000..d8249683
 +}
 diff --git a/tweak/Sources/Redesigned/Own/OwnData.h b/tweak/Sources/Redesigned/Own/OwnData.h
 new file mode 100644
-index 00000000..5b3c4f16
+index 00000000..18ff3ea4
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnData.h
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,34 @@
 +// What the mod's own pages show (OwnPage.h), read from Spotify's servers as the signed-in app and kept for the launch.
 +// Songs, albums, artists, podcasts and episodes are the dictionaries of Explore/ExploreFeed.h; a playlist is one too, with
 +// its songs by address. Nothing is written to the account from here.
@@ -9137,6 +9153,9 @@ index 00000000..5b3c4f16
 +
 +extern NSString *const SGROwnName;    // the address name of who made a playlist
 +extern NSString *const SGROwnInside;  // a folder's playlists, dictionaries themselves
++
++// Of what is read off a page of Spotify's (OwnMirror.m): a picture that is there already, whether it is a face's, and its place.
++extern NSString *const SGROwnPicture, *const SGROwnRound, *const SGROwnPlace;
 +
 +// The kind in an address: track, album, artist, playlist, show, episode, user, or nil.
 +NSString *SGROwnKind(NSString *uri);
@@ -9162,10 +9181,10 @@ index 00000000..5b3c4f16
 +void SGROwnCover(NSDictionary *item, void (^done)(NSString *address));
 diff --git a/tweak/Sources/Redesigned/Own/OwnData.m b/tweak/Sources/Redesigned/Own/OwnData.m
 new file mode 100644
-index 00000000..60e51aba
+index 00000000..ed615005
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnData.m
-@@ -0,0 +1,384 @@
+@@ -0,0 +1,387 @@
 +#import "OwnData.h"
 +#import "Shared/Account/SGAccountScope.h"
 +#import "Shared/SpotifyMetadata/SGSpotifyCollection.h"
@@ -9173,6 +9192,9 @@ index 00000000..60e51aba
 +
 +NSString *const SGROwnName = @"name";
 +NSString *const SGROwnInside = @"inside";
++NSString *const SGROwnPicture = @"picture";
++NSString *const SGROwnRound = @"round";
++NSString *const SGROwnPlace = @"place";
 +
 +static const NSUInteger kSavedPage = 300, kMostSaved = 6000;
 +static const NSUInteger kMosaicCovers = 4;
@@ -9552,10 +9574,10 @@ index 00000000..60e51aba
 +}
 diff --git a/tweak/Sources/Redesigned/Own/OwnKinds.h b/tweak/Sources/Redesigned/Own/OwnKinds.h
 new file mode 100644
-index 00000000..19acd71a
+index 00000000..0a974633
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnKinds.h
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,32 @@
 +// The kinds of page the mod has of its own, for OwnCover.x to choose from.
 +#import "OwnPage.h"
 +
@@ -9576,6 +9598,11 @@ index 00000000..19acd71a
 +@interface SGROwnGenrePage : SGROwnPage     // the playlists of a genre, by its name
 +- (instancetype)initWithName:(NSString *)name;
 +@end
++
++@interface SGROwnMirrorPage : SGROwnPage    // what one of Spotify's other pages holds, read off it (OwnMirror.m)
++@end
++// One for `page`, nil for those left to Spotify; `waits` when that cannot be told yet.
++SGROwnPage *SGROwnMirrorFor(UIViewController *page, NSString *uri, BOOL *waits);
 +
 +#define SGROwnLiked @"spotify:collection:tracks"
 +
@@ -10068,12 +10095,615 @@ index 00000000..25789a8e
 +    });
 +}
 +@end
+diff --git a/tweak/Sources/Redesigned/Own/OwnMirror.m b/tweak/Sources/Redesigned/Own/OwnMirror.m
+new file mode 100644
+index 00000000..e69aa0d8
+--- /dev/null
++++ b/tweak/Sources/Redesigned/Own/OwnMirror.m
+@@ -0,0 +1,597 @@
++// A page of the mod's for every page of Spotify's that has none of its own: it reads the covered page's list, a screen at a
++// time, and shows the headings, rows, covers and filters it finds in the look of the others. A tap goes to what it was
++// read from, so each does what it does on Spotify's page. A page with nothing to read, or one to fill in, is uncovered.
++// Ownership and threading: OwnPage.h.
++#import "OwnKinds.h"
++#import <objc/runtime.h>
++#import "Core/SGCore.h"
++#import "Core/SGViewTree.h"
++#import "Shared/SpotifyControls/SGControlActivation.h"
++
++static const NSTimeInterval kTick = 0.2;
++static const NSUInteger kMostTicks = 260, kEmptyTicks = 20, kPictureTicks = 3;
++static const CGFloat kLeastPicture = 30, kHeadingFont = 17;
++
++typedef NS_ENUM(NSInteger, SGROwnPartKind) { SGROwnPartRow, SGROwnPartHeading, SGROwnPartShelf };
++
++// One thing on the covered page, by its place in the list there.
++@interface SGROwnPart : NSObject
++@property (nonatomic) SGROwnPartKind kind;
++@property (nonatomic, copy) NSString *title, *by;
++@property (nonatomic, strong) UIImage *image;
++@property (nonatomic) BOOL pictured, round;   // it has room for a picture, loaded or not
++@property (nonatomic, strong) NSIndexPath *path;
++@property (nonatomic, strong) NSMutableDictionary<NSIndexPath *, SGROwnPart *> *inside;
++@end
++@implementation SGROwnPart
++- (NSArray<SGROwnPart *> *)ordered {
++    return [self.inside.allValues sortedArrayUsingComparator:^NSComparisonResult(SGROwnPart *a, SGROwnPart *b) { return [a.path compare:b.path]; }];
++}
++- (NSString *)signature {
++    NSMutableString *all = [NSMutableString stringWithFormat:@"%ld|%@|%@|%d", (long)self.kind, self.title, self.by, self.image != nil];
++    for (SGROwnPart *each in [self ordered]) [all appendFormat:@"/%@", [each signature]];
++    return all;
++}
++@end
++
++#pragma mark - reading
++
++static BOOL seen(UIView *view) { return !view.hidden && view.alpha > 0.01 && view.bounds.size.width > 1 && view.bounds.size.height > 1; }
++
++static void visit(UIView *view, UIView *skipped, void (^each)(UIView *view, BOOL *into)) {
++    for (UIView *sub in view.subviews) {
++        if (sub == skipped || !seen(sub)) continue;
++        BOOL into = YES;
++        each(sub, &into);
++        if (into) visit(sub, skipped, each);
++    }
++}
++
++static BOOL listed(UIView *view) { return [view isKindOfClass:UITableView.class] || [view isKindOfClass:UICollectionView.class]; }
++
++static BOOL sideways(UIScrollView *list) {
++    return list.contentSize.width > list.bounds.size.width + 1 && list.contentSize.height <= list.bounds.size.height + 1;
++}
++
++// The words and the picture of a cell.
++static SGROwnPart *partFrom(UIView *cell) {
++    SGROwnPart *part = [SGROwnPart new];
++    NSMutableArray<UILabel *> *labels = [NSMutableArray array];
++    __block CGFloat widest = kLeastPicture;
++    visit(cell, nil, ^(UIView *view, BOOL *into) {
++        if ([view isKindOfClass:UILabel.class]) {
++            // A lone letter is a badge.
++            if (((UILabel *)view).text.length > 1) [labels addObject:(UILabel *)view];
++            *into = NO;
++        } else if ([view isKindOfClass:UIImageView.class] && view.bounds.size.width >= widest && view.bounds.size.height >= kLeastPicture) {
++            widest = view.bounds.size.width;
++            part.pictured = YES;
++            part.image = ((UIImageView *)view).image;
++            part.round = view.layer.cornerRadius >= widest / 2 - 1 && view.layer.cornerRadius > 0;
++        }
++    });
++    [labels sortUsingComparator:^NSComparisonResult(UILabel *a, UILabel *b) {
++        CGPoint one = [a convertPoint:CGPointZero toView:cell], two = [b convertPoint:CGPointZero toView:cell];
++        return fabs(one.y - two.y) > 4 ? [@(one.y) compare:@(two.y)] : [@(one.x) compare:@(two.x)];
++    }];
++    if (labels.count) {
++        part.title = labels[0].text;
++        NSMutableArray *rest = [NSMutableArray array];
++        for (NSUInteger i = 1; i < labels.count && rest.count < 2; i++) if (![labels[i].text isEqual:part.title]) [rest addObject:labels[i].text];
++        part.by = rest.count ? [rest componentsJoinedByString:@" · "] : nil;
++        if (!part.pictured && labels.count == 1 && labels[0].font.pointSize >= kHeadingFont) part.kind = SGROwnPartHeading;
++    } else {
++        // Drawn without labels: what it says to VoiceOver.
++        NSMutableArray *words = [[cell.accessibilityLabel componentsSeparatedByString:@", "] mutableCopy];
++        part.title = words.firstObject;
++        if (words.count > 1) {
++            [words removeObjectAtIndex:0];
++            part.by = [words componentsJoinedByString:@", "];
++        }
++    }
++    if ([cell accessibilityTraits] & UIAccessibilityTraitHeader) part.kind = SGROwnPartHeading;
++    return part.title.length ? part : nil;
++}
++
++static UICollectionView *shelfIn(UIView *cell) {
++    __block UICollectionView *found = nil;
++    visit(cell, nil, ^(UIView *view, BOOL *into) {
++        if (!found && [view isKindOfClass:UICollectionView.class] && ((UICollectionView *)view).visibleCells.count) found = (UICollectionView *)view;
++        if (found) *into = NO;
++    });
++    return found;
++}
++
++// Presses what a part was read from. `cell` is in `list`, whose delegate knows what its rows do.
++// NO when it is another thing by now, which is not what was asked for.
++static BOOL tap(UIScrollView *list, UIView *cell, NSIndexPath *path, SGROwnPart *part) {
++    if (!cell || ![partFrom(cell).title isEqual:part.title]) return NO;
++    __block UIControl *control = nil;
++    visit(cell, nil, ^(UIView *view, BOOL *into) {
++        // A control as large as the cell is the row itself; a small one is a button on it.
++        if (!control && [view isKindOfClass:UIControl.class] && view.bounds.size.width * view.bounds.size.height > 0.6 * cell.bounds.size.width * cell.bounds.size.height)
++            control = (UIControl *)view;
++    });
++    if (control && SGRFire(control)) return YES;
++    id delegate = list.delegate;
++    if ([list isKindOfClass:UICollectionView.class] && [delegate respondsToSelector:@selector(collectionView:didSelectItemAtIndexPath:)]) {
++        [delegate collectionView:(UICollectionView *)list didSelectItemAtIndexPath:path];
++        return YES;
++    }
++    if ([list isKindOfClass:UITableView.class] && [delegate respondsToSelector:@selector(tableView:didSelectRowAtIndexPath:)]) {
++        [delegate tableView:(UITableView *)list didSelectRowAtIndexPath:path];
++        return YES;
++    }
++    return SGRActivate(control ?: cell);
++}
++
++#pragma mark - blocks
++
++// A row among blocks, for what stands between two headings.
++@interface SGROwnLine : SGROwnBlock
++@end
++@implementation SGROwnLine { SGROwnRow *_row; }
++- (instancetype)initWithItem:(NSDictionary *)item tapped:(dispatch_block_t)tapped {
++    if (!(self = [super initWithFrame:CGRectZero])) return nil;
++    _row = [[SGROwnRow alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
++    [_row show:item number:0];
++    _row.userInteractionEnabled = NO;
++    [self addSubview:_row];
++    UIButton *press = [UIButton buttonWithType:UIButtonTypeCustom];
++    press.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
++    press.accessibilityLabel = [@[item[SGRExploreTitle] ?: @"", item[SGRExploreBy] ?: @""] componentsJoinedByString:@", "];
++    [press addAction:[UIAction actionWithHandler:^(UIAction *action) { tapped(); }] forControlEvents:UIControlEventTouchUpInside];
++    [self addSubview:press];
++    return self;
++}
++- (CGFloat)tallFor:(CGFloat)wide { return SGROwnRow.height; }
++- (void)layoutSubviews {
++    [super layoutSubviews];
++    _row.frame = self.bounds;
++}
++@end
++
++#pragma mark - the page
++
++@implementation SGROwnMirrorPage {
++    NSMutableDictionary<NSIndexPath *, SGROwnPart *> *_parts;
++    NSMutableDictionary<NSNumber *, SGROwnPart *> *_heads;
++    NSMutableDictionary<NSString *, NSArray *> *_made;   // a block and what it was made of, by place
++    NSMutableDictionary<NSString *, SGROwnPart *> *_byRow;
++    NSMutableSet<NSIndexPath *> *_swept;
++    __weak UIScrollView *_theirList;
++    NSTimer *_timer;
++    NSUInteger _ticks, _waits;
++    NSString *_shownAs;
++    BOOL _finished;
++    SGROwnTitle *_title;
++    SGRExploreRound *_play;
++}
++
++- (void)viewDidLoad {
++    _parts = [NSMutableDictionary dictionary];
++    _heads = [NSMutableDictionary dictionary];
++    _made = [NSMutableDictionary dictionary];
++    _byRow = [NSMutableDictionary dictionary];
++    _swept = [NSMutableSet set];
++    SGRExploreRound *dots = [[SGRExploreRound alloc] initWithSymbol:@"ellipsis" size:16 label:SGL(@"menu.more", @"More")];
++    dots.showsMenuAsPrimaryAction = YES;
++    __weak SGROwnMirrorPage *weakSelf = self;
++    dots.menu = [UIMenu menuWithChildren:@[[UIDeferredMenuElement elementWithUncachedProvider:^(void (^give)(NSArray<UIMenuElement *> *)) { give([weakSelf choices]); }]]];
++    _play = [[SGRExploreRound alloc] initWithSymbol:@"play.fill" size:15 label:SGL(@"settings.player.landscape.play", @"Play")];
++    [_play addAction:[UIAction actionWithHandler:^(UIAction *action) { [weakSelf press:@"header-play-button"]; }] forControlEvents:UIControlEventTouchUpInside];
++    _play.hidden = YES;
++    self.barButtons = @[_play, dots];
++    [super viewDidLoad];
++}
++
++- (NSArray<UIMenuElement *> *)choices {
++    __weak SGROwnMirrorPage *weakSelf = self;
++    UIAction *(^entry)(NSString *, NSString *, dispatch_block_t) = ^(NSString *title, NSString *symbol, dispatch_block_t run) {
++        return [UIAction actionWithTitle:title image:[UIImage systemImageNamed:symbol] identifier:nil handler:^(UIAction *action) { run(); }];
++    };
++    NSMutableArray *all = [NSMutableArray array];
++    if ([self theirControl:@"Components.UI.ContextMenuButton"]) [all addObject:entry(@"More options", @"ellipsis.circle", ^{ [weakSelf press:@"Components.UI.ContextMenuButton"]; })];
++    [all addObject:entry(@"Use Spotify's page", @"rectangle.portrait", ^{ [weakSelf giveUp]; })];
++    return all;
++}
++
++- (void)giveUp {
++    [_timer invalidate];
++    _timer = nil;
++    [self useTheirs];
++}
++
++- (void)read:(BOOL)fresh {
++    // What is shown is said to be ready again, changed or not.
++    _shownAs = nil;
++    if (fresh) {
++        [_parts removeAllObjects];
++        [_heads removeAllObjects];
++        [_swept removeAllObjects];
++        _theirList.contentOffset = CGPointMake(0, -_theirList.adjustedContentInset.top);
++    }
++    _ticks = _waits = 0;
++    _finished = NO;
++    [self run];
++}
++
++- (void)run {
++    if (_timer || _finished) return;
++    __weak SGROwnMirrorPage *weakSelf = self;
++    _timer = [NSTimer scheduledTimerWithTimeInterval:kTick repeats:YES block:^(NSTimer *timer) {
++        if (weakSelf) [weakSelf tick];
++        else [timer invalidate];
++    }];
++}
++- (void)viewDidAppear:(BOOL)animated {
++    [super viewDidAppear:animated];
++    // Spotify's page can have changed while another was up.
++    if (_finished) {
++        _finished = NO;
++        _ticks = _waits = 0;
++        [_swept removeAllObjects];
++    }
++    [self run];
++}
++- (void)viewDidDisappear:(BOOL)animated {
++    [super viewDidDisappear:animated];
++    [_timer invalidate];
++    _timer = nil;
++}
++
++// The largest list of the page that goes down it.
++- (UIScrollView *)findList {
++    __block UIScrollView *best = nil;
++    __block CGFloat largest = 0;
++    visit(self.theirs.view, self.view, ^(UIView *view, BOOL *into) {
++        if (!listed(view)) return;
++        *into = NO;
++        CGFloat area = view.bounds.size.width * view.bounds.size.height;
++        if (area <= largest || sideways((UIScrollView *)view)) return;
++        largest = area;
++        best = (UIScrollView *)view;
++    });
++    return best;
++}
++
++// Something to fill in or to watch is no list, whatever else the page holds.
++- (BOOL)isForm {
++    __block BOOL form = NO;
++    visit(self.theirs.view, self.view, ^(UIView *view, BOOL *into) {
++        if ([view isKindOfClass:UISwitch.class] || [view isKindOfClass:UISlider.class] || [view isKindOfClass:UIPickerView.class] ||
++            [view isKindOfClass:NSClassFromString(@"WKWebView")] || ([view isKindOfClass:UITextView.class] && ((UITextView *)view).editable)) form = YES;
++        if (form) *into = NO;
++    });
++    return form;
++}
++
++- (void)tick {
++    if (!self.theirs || self.view.hidden) {
++        [_timer invalidate];
++        _timer = nil;
++        return;
++    }
++    // A finger on this page comes first.
++    if (self.list.tracking || self.list.decelerating) return;
++    _ticks++;
++    if (!_theirList.window) _theirList = [self findList];
++    BOOL missing = [self take];
++    if (!_parts.count) {
++        if (_ticks > kEmptyTicks || (_ticks > 3 && [self isForm])) [self giveUp];
++        return;
++    }
++    if (_ticks == 4 && [self isForm]) {
++        [self giveUp];
++        return;
++    }
++    [self show];
++    if (missing && _waits < kPictureTicks) {
++        _waits++;
++        return;
++    }
++    _waits = 0;
++    if (_ticks < kMostTicks && ([self sweepShelves] || [self sweepDown])) return;
++    _finished = YES;
++    [_timer invalidate];
++    _timer = nil;
++    _theirList.contentOffset = CGPointMake(0, -_theirList.adjustedContentInset.top);
++}
++
++static BOOL step(UIScrollView *list, BOOL across) {
++    CGPoint at = list.contentOffset;
++    CGFloat room = across ? list.bounds.size.width : list.bounds.size.height;
++    CGFloat end = across ? list.contentSize.width - room + list.adjustedContentInset.right : list.contentSize.height - room + list.adjustedContentInset.bottom;
++    CGFloat now = across ? at.x : at.y;
++    if (now >= end - 1) return NO;
++    CGFloat next = MIN(end, now + room * 0.8);
++    list.contentOffset = across ? CGPointMake(next, at.y) : CGPointMake(at.x, next);
++    [list layoutIfNeeded];
++    return YES;
++}
++
++- (NSArray<NSArray *> *)cells {
++    NSMutableArray *all = [NSMutableArray array];
++    if ([_theirList isKindOfClass:UITableView.class]) {
++        UITableView *table = (UITableView *)_theirList;
++        for (UITableViewCell *cell in table.visibleCells) {
++            NSIndexPath *path = [table indexPathForCell:cell];
++            if (path) [all addObject:@[path, cell]];
++        }
++    } else {
++        UICollectionView *list = (UICollectionView *)_theirList;
++        for (UICollectionViewCell *cell in list.visibleCells) {
++            NSIndexPath *path = [list indexPathForCell:cell];
++            if (path) [all addObject:@[path, cell]];
++        }
++    }
++    return all;
++}
++
++- (BOOL)sweepShelves {
++    for (NSArray *pair in [self cells]) {
++        if ([_swept containsObject:pair[0]] || _parts[pair[0]].kind != SGROwnPartShelf) continue;
++        UICollectionView *shelf = shelfIn(pair[1]);
++        if (shelf && step(shelf, YES)) return YES;
++        [_swept addObject:pair[0]];
++        shelf.contentOffset = CGPointMake(-shelf.adjustedContentInset.left, shelf.contentOffset.y);
++    }
++    return NO;
++}
++- (BOOL)sweepDown { return _theirList && step(_theirList, NO); }
++
++// Keeps what was known where a cell has nothing yet: a cell that comes back is empty at first.
++static SGROwnPart *merged(SGROwnPart *known, SGROwnPart *found) {
++    if (!known) return found;
++    if (!found) return known;
++    if (!found.image && [known.title isEqual:found.title]) found.image = known.image;
++    if (found.inside) {
++        for (NSIndexPath *path in known.inside) if (!found.inside[path]) found.inside[path] = known.inside[path];
++    }
++    return found;
++}
++
++// Reads what stands on the covered page's screen; YES while a picture is still to come.
++- (BOOL)take {
++    BOOL missing = NO;
++    for (NSArray *pair in _theirList ? [self cells] : @[]) {
++        NSIndexPath *path = pair[0];
++        UIView *cell = pair[1];
++        UICollectionView *shelf = shelfIn(cell);
++        SGROwnPart *part = nil;
++        if (shelf) {
++            part = [SGROwnPart new];
++            part.kind = SGROwnPartShelf;
++            part.inside = [NSMutableDictionary dictionary];
++            for (UICollectionViewCell *each in shelf.visibleCells) {
++                NSIndexPath *place = [shelf indexPathForCell:each];
++                SGROwnPart *one = place ? partFrom(each) : nil;
++                if (!one) continue;
++                one.path = place;
++                one = merged(_parts[path].inside[place], one);
++                missing = missing || (one.pictured && !one.image);
++                part.inside[place] = one;
++            }
++            // The heading a shelf carries over its covers.
++            __block UILabel *name = nil;
++            visit(cell, shelf, ^(UIView *view, BOOL *into) { if (!name && [view isKindOfClass:UILabel.class] && ((UILabel *)view).text.length > 1) name = (UILabel *)view; });
++            part.title = name.text;
++            if (!part.inside.count) part = nil;
++        } else part = partFrom(cell);
++        part.path = path;
++        part = merged(_parts[path], part);
++        if (!part) continue;
++        missing = missing || (part.pictured && !part.image);
++        _parts[path] = part;
++        NSNumber *section = @(path.section);
++        if (_heads[section]) continue;
++        UIView *head = nil;
++        if ([_theirList isKindOfClass:UITableView.class]) head = [(UITableView *)_theirList headerViewForSection:path.section];
++        else if ([(UICollectionView *)_theirList numberOfItemsInSection:path.section])
++            head = [(UICollectionView *)_theirList supplementaryViewForElementKind:UICollectionElementKindSectionHeader atIndexPath:[NSIndexPath indexPathForItem:0 inSection:path.section]];
++        SGROwnPart *heading = head ? partFrom(head) : nil;
++        if (!heading) continue;
++        heading.kind = SGROwnPartHeading;
++        _heads[section] = heading;
++    }
++    return missing;
++}
++
++#pragma mark showing
++
++- (NSString *)name {
++    UIViewController *page = self.theirs;
++    NSMutableArray<UIViewController *> *all = [NSMutableArray arrayWithObject:page];
++    for (NSUInteger i = 0; i < all.count && i < 12; i++) for (UIViewController *child in all[i].childViewControllers) if (child != self) [all addObject:child];
++    NSDictionary *known = @{@"Recents_": @"Recents", @"YourUpdates_": @"What's New", @"LiveEvents_": @"Concerts", @"TrackCredits_": @"Credits", @"FriendsListPage": @"Friends"};
++    for (UIViewController *each in all)
++        for (NSString *part in known) if ([NSStringFromClass(each.class) containsString:part]) return known[part];
++    if ([self.uri hasSuffix:@":downloads"]) return @"Downloads";
++    if ([self.uri hasPrefix:@"spotify:local-files"]) return @"Local files";
++    for (UIViewController *each in all) {
++        NSString *title = each.navigationItem.title ?: each.title;
++        if (title.length > 1) return title;
++    }
++    __block UILabel *largest = nil;
++    visit(page.view, self.view, ^(UIView *view, BOOL *into) {
++        if (listed(view)) *into = NO;
++        UILabel *label = [view isKindOfClass:UILabel.class] ? (UILabel *)view : nil;
++        if (label.text.length > 1 && label.font.pointSize > largest.font.pointSize) largest = label;
++    });
++    return largest.text;
++}
++
++- (NSDictionary *)itemOf:(SGROwnPart *)part {
++    NSMutableDictionary *item = [@{SGRExploreTitle: part.title ?: @""} mutableCopy];
++    item[SGRExploreBy] = part.by;
++    item[SGROwnPicture] = part.image;
++    if (part.round) item[SGROwnRound] = @YES;
++    return item;
++}
++
++- (void)press:(SGROwnPart *)part inside:(SGROwnPart *)inner {
++    UIScrollView *list = _theirList;
++    NSIndexPath *path = part.path;
++    UIView *cell = nil;
++    if ([list isKindOfClass:UITableView.class]) {
++        UITableView *table = (UITableView *)list;
++        if (path.section >= table.numberOfSections || path.row >= [table numberOfRowsInSection:path.section]) return;
++        [table scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionMiddle animated:NO];
++        [table layoutIfNeeded];
++        cell = [table cellForRowAtIndexPath:path];
++    } else if (list) {
++        UICollectionView *grid = (UICollectionView *)list;
++        if (path.section >= grid.numberOfSections || path.item >= [grid numberOfItemsInSection:path.section]) return;
++        [grid scrollToItemAtIndexPath:path atScrollPosition:UICollectionViewScrollPositionCenteredVertically animated:NO];
++        [grid layoutIfNeeded];
++        cell = [grid cellForItemAtIndexPath:path];
++    }
++    if (inner) {
++        UICollectionView *shelf = cell ? shelfIn(cell) : nil;
++        if (!shelf || inner.path.section >= shelf.numberOfSections || inner.path.item >= [shelf numberOfItemsInSection:inner.path.section]) {
++            [self read:YES];
++            return;
++        }
++        [shelf scrollToItemAtIndexPath:inner.path atScrollPosition:UICollectionViewScrollPositionCenteredHorizontally animated:NO];
++        [shelf layoutIfNeeded];
++        // A filter changes the page it is on.
++        if (!tap(shelf, [shelf cellForItemAtIndexPath:inner.path], inner.path, inner)) [self read:YES];
++        else if (!inner.pictured) [self begin];
++    } else if (!tap(list, cell, path, part)) [self read:YES];
++}
++// What was there goes once Spotify's page has had time to answer a filter.
++- (void)begin {
++    __weak SGROwnMirrorPage *weakSelf = self;
++    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (weakSelf.view.window) [weakSelf read:YES]; });
++}
++
++- (NSArray<SGROwnBlock *> *)blocksOf:(SGROwnPart *)part at:(NSString *)place {
++    NSString *as = [part signature];
++    NSArray *made = _made[place];
++    if ([made[0] isEqual:as]) return made[1];
++    NSMutableArray *blocks = [NSMutableArray array];
++    __weak SGROwnMirrorPage *weakSelf = self;
++    if (part.kind == SGROwnPartHeading) [blocks addObject:[[SGROwnHeading alloc] initWithText:part.title more:nil]];
++    else if (part.kind == SGROwnPartShelf) {
++        NSArray<SGROwnPart *> *ordered = [part ordered];
++        if (part.title.length) [blocks addObject:[[SGROwnHeading alloc] initWithText:part.title more:nil]];
++        BOOL pictured = NO;
++        NSMutableArray *items = [NSMutableArray array];
++        for (SGROwnPart *each in ordered) {
++            pictured = pictured || each.pictured;
++            NSMutableDictionary *item = [[weakSelf itemOf:each] mutableCopy];
++            item[SGROwnPlace] = each.path;
++            [items addObject:item];
++        }
++        if (pictured) {
++            SGROwnTiles *tiles = [[SGROwnTiles alloc] initWithItems:items grid:NO];
++            tiles.picked = ^(NSDictionary *item) { [weakSelf press:part inside:part.inside[item[SGROwnPlace]]]; };
++            [blocks addObject:tiles];
++        } else {
++            SGROwnChips *chips = [[SGROwnChips alloc] initWithNames:[ordered valueForKey:@"title"]];
++            chips.index = NSNotFound;
++            chips.picked = ^(NSUInteger index) { if (index < ordered.count) [weakSelf press:part inside:ordered[index]]; };
++            chips.gap = 14;
++            [blocks addObject:chips];
++        }
++    } else [blocks addObject:[[SGROwnLine alloc] initWithItem:[self itemOf:part] tapped:^{ [weakSelf press:part inside:nil]; }]];
++    _made[place] = @[as, blocks];
++    return blocks;
++}
++
++- (void)show {
++    NSMutableArray<SGROwnPart *> *all = [NSMutableArray array];
++    NSMutableArray<NSString *> *places = [NSMutableArray array];
++    NSMutableSet *headed = [NSMutableSet set];
++    for (NSIndexPath *path in [_parts.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
++        NSNumber *section = @(path.section);
++        if (_heads[section] && ![headed containsObject:section]) {
++            [all addObject:_heads[section]];
++            [places addObject:[NSString stringWithFormat:@"head %@", section]];
++        }
++        [headed addObject:section];
++        [all addObject:_parts[path]];
++        [places addObject:[NSString stringWithFormat:@"uxvify:part:%ld.%ld", (long)path.section, (long)path.item]];
++    }
++    // The rows after the last heading or shelf are the table's own, however many they are.
++    NSUInteger split = all.count;
++    while (split && all[split - 1].kind == SGROwnPartRow) split--;
++    NSString *name = [self name] ?: @"";
++    NSMutableString *as = [name mutableCopy];
++    for (SGROwnPart *part in all) [as appendFormat:@"\n%@", [part signature]];
++    _play.hidden = ![self theirControl:@"header-play-button"];
++    [self.view setNeedsLayout];
++    if ([as isEqual:_shownAs]) return;
++    _shownAs = as;
++    if (![self.small isEqual:name] || !_title) {
++        self.small = name;
++        _title = [[SGROwnTitle alloc] initWithText:name];
++    }
++    NSMutableArray *blocks = [NSMutableArray arrayWithObject:_title], *rows = [NSMutableArray array];
++    NSMutableDictionary *named = [NSMutableDictionary dictionary];
++    [_byRow removeAllObjects];
++    for (NSUInteger i = 0; i < all.count; i++) {
++        // A page's own name again, as the first thing on its list.
++        if (i < 2 && all[i].kind == SGROwnPartHeading && [all[i].title isEqual:name]) continue;
++        if (i < split) {
++            [blocks addObjectsFromArray:[self blocksOf:all[i] at:places[i]]];
++            continue;
++        }
++        NSMutableDictionary *item = [[self itemOf:all[i]] mutableCopy];
++        item[SGRExploreURI] = places[i];
++        named[places[i]] = item;
++        _byRow[places[i]] = all[i];
++        [rows addObject:places[i]];
++    }
++    if (![self.blocks isEqual:blocks]) self.blocks = blocks;
++    self.rows = rows;
++    self.named = named;
++    [self ready:YES];
++}
++
++- (void)pick:(NSString *)uri at:(NSUInteger)index {
++    SGROwnPart *part = _byRow[uri];
++    if (part) [self press:part inside:nil];
++}
++
++@end
++
++#pragma mark - which pages
++
++// Pages to fill in, to pay or sign in on, to talk on, or that fill the screen with one thing: theirs to draw.
++static BOOL left(NSString *name) {
++    static NSArray<NSString *> *parts;
++    if (!parts) parts = @[@"SubscriptionManagement_", @"AccountSwitching_", @"AccountCreation", @"Login", @"Signup", @"Checkout", @"Payment", @"Campfire_", @"PlaylistArtwork_",
++                          @"PlaylistCreation_", @"PlaylistEditing_", @"Profile_Edit", @"Report", @"Feedback", @"Lyrics_", @"NowPlaying_", @"Stickers_", @"LegalInformation_",
++                          @"Settings", @"AIPlaylist_", @"SideDrawer_", @"CreateMenu_", @"Connect_", @"WebView", @"WebBrowser", @"Queue_", @"Betamax_", @"Scannable", @"Camera",
++                          @"AddToPlaylist", @"AudienceSetting", @"GroupAudience", @"Onboarding", @"GenAlpha", @"AgeVerification_", @"AgeSignals_", @"PlanVerification_",
++                          @"Welcome_", @"AllBoarding_", @"AccountLinking", @"OnDemandTrial_", @"Upsell", @"GatedContent_", @"PremiumConsumption", @"PremiumTopUps", @"Paywall",
++                          @"Messaging_", @"Permission", @"Search", @"Comments", @"ReactionSheet", @"Editor", @"EditPage", @"EditProfile", @"AvatarPicker", @"EditClip", @"Trimmer",
++                          @"Share_", @"Jam_", @"PageMatch_", @"EReader_", @"SupplementaryContentReader", @"Games_", @"MusicQuiz_", @"Voting_", @"WatchFeed_", @"ClipsPage",
++                          @"Canvas_", @"Martini_", @"Endless_", @"PromptablePlaylists_", @"PromptedPlaylist", @"PersonalizedEpisodes_", @"PlaylistMixing_", @"ListeningParties_",
++                          @"LibraryImport_", @"LibraryUserCustomization_", @"Sts_", @"UserHighlights_", @"HighlightsStats_", @"Campaigns_", @"CulturalMoments_", @"BlendTasteMatch",
++                          @"BlendInvitation", @"Transcript_", @"Ads", @"Bluetooth_", @"CarIntegrations_", @"CoverArtSnake", @"Ratings_", @"Puffin_", @"Unboxing_", @"TasteProfile_",
++                          @"Sheet", @"Dialog", @"BYOM_", @"UsersNearby_", @"LockState", @"PlaybackSpeed", @"SleepTimer", @"Marquee_"];
++    for (NSString *part in parts) if ([name containsString:part]) return YES;
++    return NO;
++}
++
++// 1 for a page of Spotify's to read, -1 for one to leave alone, 0 when what it holds is not there yet.
++static int judged(UIViewController *page, int depth) {
++    NSString *name = NSStringFromClass(page.class);
++    if ([name hasPrefix:@"SG"] || [name hasPrefix:@"SAP"] || left(name)) return -1;
++    int result = [name containsString:@"Impl"] && ![name containsString:@"PageAPIIntegrationImpl"] ? 1 : 0;
++    if (depth >= 5) return result;
++    for (UIViewController *child in page.childViewControllers) {
++        int one = judged(child, depth + 1);
++        if (one < 0) return -1;
++        result = MAX(result, one);
++    }
++    return result;
++}
++
++SGROwnPage *SGROwnMirrorFor(UIViewController *page, NSString *uri, BOOL *waits) {
++    int verdict = judged(page, 0);
++    *waits = !verdict;
++    return verdict > 0 ? [[SGROwnMirrorPage alloc] initWithURI:uri ?: @"uxvify:mirror"] : nil;
++}
 diff --git a/tweak/Sources/Redesigned/Own/OwnPage.h b/tweak/Sources/Redesigned/Own/OwnPage.h
 new file mode 100644
-index 00000000..7da13846
+index 00000000..d25425b3
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnPage.h
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,57 @@
 +// A page of the mod's own in place of one of Spotify's: blocks (OwnParts.h) over rows, on the gray ground with the song's
 +// color, under a bar of its own. OwnCover.x lays it over Spotify's page before that one is seen and keeps it there; the
 +// covered page goes on working, and its buttons are what Save, Download, Follow and the dots press.
@@ -10111,6 +10741,7 @@ index 00000000..7da13846
 +- (void)pick:(NSString *)uri at:(NSUInteger)index;
 +- (void)resize;
 +- (void)scrollToTop;
++- (void)useTheirs;   // shows Spotify's page again
 +// A page of the mod's over this one, without one of Spotify's.
 +- (void)push:(SGROwnPage *)page;
 +
@@ -10660,10 +11291,10 @@ index 00000000..5287da98
 +NSString *SGROwnTime(NSNumber *milliseconds);
 diff --git a/tweak/Sources/Redesigned/Own/OwnParts.m b/tweak/Sources/Redesigned/Own/OwnParts.m
 new file mode 100644
-index 00000000..217790af
+index 00000000..236d85d7
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnParts.m
-@@ -0,0 +1,710 @@
+@@ -0,0 +1,715 @@
 +#import "OwnParts.h"
 +#import "Core/SGCore.h"
 +#import "Core/SGTopController.h"
@@ -10908,7 +11539,7 @@ index 00000000..217790af
 +    if (!(self = [super initWithFrame:CGRectZero])) return nil;
 +    _side = side;
 +    NSString *kind = SGROwnKind(item[SGRExploreURI]);
-+    BOOL round = [kind isEqual:@"artist"] || [kind isEqual:@"user"], folder = item[SGROwnInside] && !kind;
++    BOOL round = [kind isEqual:@"artist"] || [kind isEqual:@"user"] || item[SGROwnRound], folder = item[SGROwnInside] && !kind;
 +    SGRExplorePicture *picture = [[SGRExplorePicture alloc] initWithSide:side radius:round ? side / 2 : SGRHomeCoverRadius()];
 +    if (round) picture.layer.cornerCurve = kCACornerCurveCircular;
 +    [self take:picture];
@@ -10921,7 +11552,8 @@ index 00000000..217790af
 +        picture.tintColor = SGROwnInk(1);
 +        picture.backgroundColor = SGRNonTokenRGB(0.86, 0.20, 0.36);
 +        picture.image = [UIImage systemImageNamed:@"heart.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:side * 0.3 weight:UIImageSymbolWeightRegular]];
-+    } else {
++    } else if (item[SGROwnPicture]) picture.image = item[SGROwnPicture];
++    else {
 +        picture.address = item[SGRExploreCover];
 +        __weak SGRExplorePicture *weakPicture = picture;
 +        if (!item[SGRExploreCover]) SGROwnCover(item, ^(NSString *address) {
@@ -11302,7 +11934,7 @@ index 00000000..217790af
 +- (void)show:(NSDictionary *)item number:(NSUInteger)number {
 +    NSString *uri = item[SGRExploreURI], *kind = SGROwnKind(uri);
 +    _uri = [uri copy];
-+    BOOL song = [kind isEqual:@"track"] || [kind isEqual:@"episode"], round = [kind isEqual:@"artist"] || [kind isEqual:@"user"];
++    BOOL song = [kind isEqual:@"track"] || [kind isEqual:@"episode"], round = [kind isEqual:@"artist"] || [kind isEqual:@"user"] || item[SGROwnRound];
 +    BOOL folder = item[SGROwnInside] && !kind, category = !kind && !folder && item[SGRExploreGenre];
 +    _number.text = number ? @(number).stringValue : nil;
 +    _number.hidden = !number;
@@ -11313,6 +11945,10 @@ index 00000000..217790af
 +        _picture.contentMode = UIViewContentModeCenter;
 +        _picture.tintColor = SGROwnInk(0.9);
 +        _picture.image = [UIImage systemImageNamed:folder ? @"folder.fill" : item[SGRExploreGenre] withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:19 weight:UIImageSymbolWeightMedium]];
++    } else if (item[SGROwnPicture]) {
++        _picture.address = nil;
++        _picture.contentMode = UIViewContentModeScaleAspectFill;
++        _picture.image = item[SGROwnPicture];
 +    } else {
 +        _picture.contentMode = UIViewContentModeScaleAspectFill;
 +        if (!_picture.address || ![_picture.address isEqual:item[SGRExploreCover]]) _picture.image = nil;
