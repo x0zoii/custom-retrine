@@ -138,7 +138,7 @@ with zipfile.ZipFile(files[0]) as z:
         if not any(marker.encode(enc) in binary for enc in ("utf-8","utf-16le","utf-16be")):
             raise SystemExit("Missing compiled feature: "+marker+". Replace both Music.patch and build.sh.")
     print("Verified in the packaged app: Apple Music UI, song colours, account and artist sheets, Library page, quality picker and every Retrine setting")
-    for part in ("/spotifyglass.dylib","/libsgwg.dylib","/Retrine.bundle/CloverShaders/","/SpotifyGlassLiveActivity.appex/","/OpenInRetrine.appex/","/OpenInRetrineSafari.appex/","/Retrine_Crimson"):
+    for part in ("/spotifyglass.dylib","/libsgwg.dylib","/Retrine.bundle/CloverShaders/","/SpotifyGlassLiveActivity.appex/","/OpenInRetrine.appex/","/OpenInRetrineSafari.appex/","Retrine_Crimson"):
         if not any(part in n for n in names): raise SystemExit("Missing release component: "+part)
     if z.testzip(): raise SystemExit("Output CRC failure")
 dest=Path("../deliver")
