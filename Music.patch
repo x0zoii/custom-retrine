@@ -7733,14 +7733,194 @@ index 00000000..23618a84
 +BOOL SGROwnFromAccount(void);
 +void SGROwnWantsSettings(void);
 +BOOL SGROwnStraySettings(void);
+diff --git a/tweak/Sources/Redesigned/Radio/RadioNowPlaying.m b/tweak/Sources/Redesigned/Radio/RadioNowPlaying.m
+index 032b2d6..f3c2d5a 100644
+--- a/tweak/Sources/Redesigned/Radio/RadioNowPlaying.m
++++ b/tweak/Sources/Redesigned/Radio/RadioNowPlaying.m
+@@ -117,7 +117,7 @@ static UILabel *badge(UIView *host) {
+     }
+     _detail.text = radio.subtitle;
+     _open.accessibilityValue = [NSString stringWithFormat:@"%@, %@", _title.text, _detail.text];
+-    _live.hidden = radio.state != SGRRadioPlaying;
++    _live.hidden = radio.state != SGRRadioPlaying || [SGRRadioPlayer.shared.station.stationID hasPrefix:@"file:"];
+     updateToggle(_toggle, radio);
+     [self setNeedsLayout];
+ }
+@@ -142,7 +142,7 @@ static UILabel *badge(UIView *host) {
+ @end
+ 
+ UIView *SGRRadioMiniPlayer(UIView *existing) {
+-    if (SGRRadioLocation() == SGRRadioDisabled || !SGRRadioPlayer.shared.station) return nil;
++    if ((SGRRadioLocation() == SGRRadioDisabled && ![SGRRadioPlayer.shared.station.stationID hasPrefix:@"file:"]) || !SGRRadioPlayer.shared.station) return nil;
+     return existing ?: [SGRRadioMini new];
+ }
+ 
+@@ -340,6 +340,7 @@ static void paintRail(UIView *rail, UIColor *color) {
+     _track.textColor = _region.textColor = SGRStockSecondary();
+     _region.backgroundColor = SGRStockHairline();
+     BOOL live = radio.state == SGRRadioPlaying;
++    _live.text = [SGRRadioPlayer.shared.station.stationID hasPrefix:@"file:"] ? @"AUDIO" : SGL(@"radio.live", @"Live").localizedUppercaseString;
+     _live.textColor = live ? UIColor.whiteColor : SGRStockSecondary();
+     _live.isAccessibilityElement = live;
+     UIColor *bar = live ? SGRStockSecondary() : SGRStockHairline();
+@@ -410,7 +411,7 @@ static void paintRail(UIView *rail, UIColor *color) {
+ static void syncPlayer(void) {
+     static SGRRadioNowPlayingViewController *attached;
+     UIViewController *host = nil;
+-    if (SGRRadioLocation() != SGRRadioDisabled && SGRRadioPlayer.shared.station && SGRPlayerIsVisible()) {
++    if ((SGRRadioLocation() != SGRRadioDisabled || [SGRRadioPlayer.shared.station.stationID hasPrefix:@"file:"]) && SGRRadioPlayer.shared.station && SGRPlayerIsVisible()) {
+         Class player = NSClassFromString(@"_TtC19NowPlaying_ViewImpl24NowPlayingViewController");
+         for (UIResponder *r = (UIView *)SGRPlayerField(); r; r = r.nextResponder) {
+             if ([r isKindOfClass:player]) { host = (UIViewController *)r; break; }
+diff --git a/tweak/Sources/Redesigned/Radio/RadioPlayer.m b/tweak/Sources/Redesigned/Radio/RadioPlayer.m
+index 2e7cb99..2766470 100644
+--- a/tweak/Sources/Redesigned/Radio/RadioPlayer.m
++++ b/tweak/Sources/Redesigned/Radio/RadioPlayer.m
+@@ -54,7 +54,7 @@ __attribute__((constructor)) static void observePlacement(void) {
+     switch (_state) {
+         case SGRRadioWaitingForSpotify: return SGL(@"radio.wait", @"Pausing Spotify…");
+         case SGRRadioBuffering: return SGL(@"radio.buffer", @"Connecting…");
+-        case SGRRadioPlaying: return SGL(@"radio.live", @"Live");
++        case SGRRadioPlaying: return [_station.stationID hasPrefix:@"file:"] ? @"Unreleased" : SGL(@"radio.live", @"Live");
+         case SGRRadioPaused: return SGL(@"radio.paused", @"Paused");
+         case SGRRadioFailed: return SGL(@"radio.failed", @"Unable to play. Tap to retry.");
+         case SGRRadioStopped: return nil;
+@@ -102,7 +102,7 @@ __attribute__((constructor)) static void observePlacement(void) {
+ }
+ 
+ - (void)connect {
+-    if (SGRRadioLocation() == SGRRadioDisabled || SGSpotifyBusy()) {
++    if ((SGRRadioLocation() == SGRRadioDisabled && ![_station.stationID hasPrefix:@"file:"]) || SGSpotifyBusy()) {
+         [self stop];
+         return;
+     }
+@@ -117,7 +117,7 @@ __attribute__((constructor)) static void observePlacement(void) {
+ }
+ 
+ - (void)play:(SGRStation *)station inStations:(NSArray<SGRStation *> *)stations {
+-    if (!station || SGRRadioLocation() == SGRRadioDisabled) return;
++    if (!station || (SGRRadioLocation() == SGRRadioDisabled && ![station.stationID hasPrefix:@"file:"])) return;
+     [self closeStream];
+     _stations = [stations containsObject:station] ? [stations copy] : @[station];
+     _station = station;
+@@ -162,6 +162,9 @@ __attribute__((constructor)) static void observePlacement(void) {
+     if (self.active) {
+         [_stream pause];
+         [self enter:SGRRadioPaused];
++    } else if (_state == SGRRadioPaused && _stream && [_station.stationID hasPrefix:@"file:"] && !SGSpotifyBusy()) {
++        [self enter:SGRRadioBuffering];
++        [_stream resumeFile];
+     } else [self play:_station inStations:_stations];
+ }
+ 
+diff --git a/tweak/Sources/Redesigned/Radio/RadioStream.h b/tweak/Sources/Redesigned/Radio/RadioStream.h
+index 19a2e1c..7e79616 100644
+--- a/tweak/Sources/Redesigned/Radio/RadioStream.h
++++ b/tweak/Sources/Redesigned/Radio/RadioStream.h
+@@ -3,6 +3,7 @@
+ @interface SGRRadioStream : NSObject
+ - (void)start:(NSURL *)url station:(SGRStation *)station;
+ - (void)pause;
++- (void)resumeFile;
+ - (void)closeRestoringAudioCategory:(BOOL)restore;
+ @end
+ 
+diff --git a/tweak/Sources/Redesigned/Radio/RadioStream.m b/tweak/Sources/Redesigned/Radio/RadioStream.m
+index ccc62da..f0fa7d8 100644
+--- a/tweak/Sources/Redesigned/Radio/RadioStream.m
++++ b/tweak/Sources/Redesigned/Radio/RadioStream.m
+@@ -5,12 +5,13 @@
+ #import <MediaPlayer/MediaPlayer.h>
+ 
+ static NSDictionary *radioInfo(NSString *station, NSString *track, MPMediaItemArtwork *artwork) {
+-    return @{
++    NSMutableDictionary *info = [@{
+         MPMediaItemPropertyTitle: track.length ? track : station,
+         MPMediaItemPropertyArtist: track.length ? station : @"",
+-        MPMediaItemPropertyArtwork: artwork,
+-        MPNowPlayingInfoPropertyIsLiveStream: @YES,
+-    };
++        MPNowPlayingInfoPropertyIsLiveStream: @(![SGRRadioPlayer.shared.station.stationID hasPrefix:@"file:"]),
++    } mutableCopy];
++    if (artwork) info[MPMediaItemPropertyArtwork] = artwork;
++    return info;
+ }
+ 
+ @interface SGRRadioStream () <AVPlayerItemMetadataOutputPushDelegate>
+@@ -65,7 +66,10 @@ static NSDictionary *radioInfo(NSString *station, NSString *track, MPMediaItemAr
+ 
+ - (void)ended:(NSNotification *)note {
+     dispatch_async(dispatch_get_main_queue(), ^{
+-        if (note.object == self->_player.currentItem) [SGRRadioPlayer.shared stream:self changed:SGRRadioFailed];
++        if (note.object != self->_player.currentItem) return;
++        if ([note.name isEqual:AVPlayerItemDidPlayToEndTimeNotification] && [SGRRadioPlayer.shared.station.stationID hasPrefix:@"file:"])
++            [SGRRadioPlayer.shared stream:self request:SGRRadioStopped];
++        else [SGRRadioPlayer.shared stream:self changed:SGRRadioFailed];
+     });
+ }
+ 
+@@ -92,8 +96,9 @@ static NSDictionary *radioInfo(NSString *station, NSString *track, MPMediaItemAr
+ }
+ 
+ - (void)start:(NSURL *)url station:(SGRStation *)station {
+-    _transport = [[SGRRadioTransport alloc] initWithURL:url];
+-    if (!_transport || ![self activateAudio]) {
++    BOOL file = [station.stationID hasPrefix:@"file:"];
++    if (!file) _transport = [[SGRRadioTransport alloc] initWithURL:url];
++    if ((!file && !_transport) || ![self activateAudio]) {
+         [SGRRadioPlayer.shared stream:self changed:SGRRadioFailed];
+         return;
+     }
+@@ -106,7 +111,7 @@ static NSDictionary *radioInfo(NSString *station, NSString *track, MPMediaItemAr
+         [weakSelf publish:title];
+         [SGRRadioPlayer.shared stream:weakSelf metadata:title];
+     };
+-    _transport.prepare = ^(AVPlayerItem *item) {
++    void (^prepare)(AVPlayerItem *) = ^(AVPlayerItem *item) {
+         SGRRadioStream *stream = weakSelf;
+         if (!stream) return;
+         AVPlayerItemMetadataOutput *output = [[AVPlayerItemMetadataOutput alloc] initWithIdentifiers:nil];
+@@ -116,7 +121,14 @@ static NSDictionary *radioInfo(NSString *station, NSString *track, MPMediaItemAr
+         for (NSNotificationName name in @[AVPlayerItemFailedToPlayToEndTimeNotification, AVPlayerItemDidPlayToEndTimeNotification])
+             [NSNotificationCenter.defaultCenter addObserver:stream selector:@selector(ended:) name:name object:item];
+     };
+-    _player = _transport.player;
++    if (file) {
++        AVPlayerItem *item = [AVPlayerItem playerItemWithURL:url];
++        prepare(item);
++        _player = [AVPlayer playerWithPlayerItem:item];
++    } else {
++        _transport.prepare = prepare;
++        _player = _transport.player;
++    }
+     [_player addObserver:self forKeyPath:@"currentItem.status" options:0 context:NULL];
+     [_player addObserver:self forKeyPath:@"timeControlStatus" options:0 context:NULL];
+     [_player addObserver:self forKeyPath:@"status" options:NSKeyValueObservingOptionInitial context:NULL];
+@@ -140,10 +152,13 @@ static NSDictionary *radioInfo(NSString *station, NSString *track, MPMediaItemAr
+         command.enabled = YES;
+         [command addTarget:self action:@selector(remote:)];
+     }
+-    [_transport start];
++    if (file) [_player play];
++    else [_transport start];
+     [_session becomeActiveIfPossibleWithCompletion:nil];
+ }
+ 
++- (void)resumeFile { [_player play]; }
++
+ - (void)pause {
+     [_player pause];
+     [_transport close];
 diff --git a/tweak/Sources/Redesigned/Own/OwnLists.m b/tweak/Sources/Redesigned/Own/OwnLists.m
 new file mode 100644
-index 00000000..6e63bf95
+index 00000000..44b364eb
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnLists.m
-@@ -0,0 +1,1026 @@
+@@ -0,0 +1,1272 @@
 +// Our pages: lists
 +#import "OwnKinds.h"
++#import "Core/SGGlass.h"
++#import "Redesigned/Kit/SGRTokens.h"
 +#import "OwnSettings.h"
 +#import "Core/SGCore.h"
 +#import "Redesigned/Album/Album.h"
@@ -8410,7 +8590,219 @@ index 00000000..6e63bf95
 +
 +static const NSUInteger kAlbumsRead = 40, kSongsRead = 16, kTopSongs = 5;
 +
++@interface SGRUnreleasedAlbum : UITableViewController
++@property(nonatomic, copy) NSArray<NSDictionary *> *songs;
++@property(nonatomic, strong) NSURL *cover;
++@end
++
++static NSURL *SGRExternalSong(id value) {
++    if (![value isKindOfClass:NSString.class]) return nil;
++    NSURL *url = [NSURL URLWithString:value];
++    return url.host.length && !url.user && !url.password &&
++        [@[@"https"] containsObject:url.scheme.lowercaseString] ? url : nil;
++}
++
++#import "Redesigned/Radio/RadioPlayer.h"
++#import "Redesigned/Radio/RadioNowPlaying.h"
++
++static NSString *const kAlbumService = @"https://unreleased.invalid";
++
++@interface SGRFileProbe : NSObject <NSURLSessionDataDelegate>
++@property(nonatomic, strong) NSURLSession *session;
++@property(nonatomic, strong) NSMutableData *page;
++@property(nonatomic, copy) void (^done)(NSURL *);
++@property(nonatomic) NSInteger depth;
++- (void)start:(NSURL *)url;
++- (void)finish:(NSURL *)url;
++@end
++
++@implementation SGRFileProbe
++- (void)finish:(NSURL *)url {
++    void (^callback)(NSURL *) = self.done;
++    self.done = nil;
++    [self.session invalidateAndCancel];
++    self.session = nil;
++    if (callback) callback(url);
++}
++- (void)start:(NSURL *)url {
++    if (!url || ++_depth > 3) { [self finish:nil]; return; }
++    if (!self.session) {
++        NSURLSessionConfiguration *config = NSURLSessionConfiguration.ephemeralSessionConfiguration;
++        config.timeoutIntervalForResource = 20;
++        config.HTTPShouldSetCookies = NO;
++        self.session = [NSURLSession sessionWithConfiguration:config delegate:self delegateQueue:NSOperationQueue.mainQueue];
++    }
++    self.page = [NSMutableData data];
++    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
++    [request setValue:@"bytes=0-65535" forHTTPHeaderField:@"Range"];
++    [request setValue:@"identity" forHTTPHeaderField:@"Accept-Encoding"];
++    [[self.session dataTaskWithRequest:request] resume];
++}
++- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response
++        newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))completion {
++    NSMutableURLRequest *next = [request mutableCopy];
++    [next setValue:@"bytes=0-65535" forHTTPHeaderField:@"Range"];
++    completion(SGRExternalSong(next.URL.absoluteString) ? next : nil);
++}
++- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveResponse:(NSURLResponse *)response
++        completionHandler:(void (^)(NSURLSessionResponseDisposition))completion {
++    NSInteger status = [(NSHTTPURLResponse *)response statusCode];
++    NSString *mime = response.MIMEType.lowercaseString;
++    BOOL valid = status == 200 || status == 206;
++    if (valid && ([mime containsString:@"html"] || [mime isEqual:@"application/octet-stream"] || !mime.length)) { completion(NSURLSessionResponseAllow); return; }
++    completion(NSURLSessionResponseCancel);
++    BOOL audio = [mime hasPrefix:@"audio/"] || [mime containsString:@"mpegurl"] || [mime isEqual:@"application/octet-stream"] ||
++                 [mime isEqual:@"video/mp4"] || [mime isEqual:@"application/ogg"];
++    [self finish:valid && audio ? SGRExternalSong(response.URL.absoluteString) : nil];
++}
++- (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data {
++    [self.page appendBytes:data.bytes length:MIN(data.length, 65536 - self.page.length)];
++    if (self.page.length >= 65536) [task cancel];
++}
++- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
++    if (!self.done) return;
++    if (!self.page.length) { [self finish:nil]; return; }
++    const unsigned char *b = self.page.bytes;
++    if (self.page.length >= 12 && (!memcmp(b,"ID3",3) || !memcmp(b,"fLaC",4) || !memcmp(b,"OggS",4) ||
++        !memcmp(b+4,"ftyp",4) || !memcmp(b+8,"WAVE",4) || (b[0] == 255 && (b[1] & 224) == 224))) {
++        [self finish:SGRExternalSong(task.response.URL.absoluteString)];
++        return;
++    }
++    NSString *html = [[NSString alloc] initWithData:self.page encoding:NSUTF8StringEncoding] ?:
++                     [[NSString alloc] initWithData:self.page encoding:NSISOLatin1StringEncoding];
++    for (NSString *pattern in @[@"<(?:audio|source)\\b[^>]*?\\bsrc\\s*=\\s*[\"']([^\"']+)",
++                                @"<meta\\b[^>]*?og:audio[^>]*?content\\s*=\\s*[\"']([^\"']+)",
++                                @"<a\\b(?=[^>]*(?:download|\\.(?:mp3|m4a|wav|flac|ogg)\\b))[^>]*?href\\s*=\\s*[\"']([^\"']+)"]) {
++        NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:pattern options:NSRegularExpressionCaseInsensitive error:nil];
++        for (NSTextCheckingResult *match in [regex matchesInString:html options:0 range:NSMakeRange(0, html.length)]) {
++            NSString *link = [[html substringWithRange:[match rangeAtIndex:1]] stringByReplacingOccurrencesOfString:@"&amp;" withString:@"&"];
++            NSURL *url = [NSURL URLWithString:link relativeToURL:task.response.URL].absoluteURL;
++            if (SGRExternalSong(url.absoluteString) && ![url isEqual:task.response.URL]) { [self start:url]; return; }
++        }
++    }
++    [self finish:nil];
++}
++@end
++
++@implementation SGRUnreleasedAlbum {
++    SGRFileProbe *_probe;
++}
++- (void)viewDidDisappear:(BOOL)animated {
++    [super viewDidDisappear:animated];
++    _probe.done = nil;
++    [_probe finish:nil];
++}
++- (void)viewDidLoad {
++    [super viewDidLoad];
++    self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemDone target:self action:@selector(closeAlbum)];
++}
++- (void)closeAlbum { [self dismissViewControllerAnimated:YES completion:nil]; }
++- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section { return _songs.count; }
++- (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
++    UITableViewCell *cell = [table dequeueReusableCellWithIdentifier:@"song"] ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:@"song"];
++    NSDictionary *song = _songs[path.row];
++    NSURL *url = SGRExternalSong(song[@"url"]);
++    UIListContentConfiguration *line = [cell defaultContentConfiguration];
++    line.text = song[@"name"];
++    line.secondaryText = url ? url.host : @"No external link";
++    line.image = [UIImage systemImageNamed:url ? @"arrow.up.right.square" : @"minus.circle"];
++    cell.contentConfiguration = line;
++    cell.selectionStyle = url ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
++    return cell;
++}
++- (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
++    [table deselectRowAtIndexPath:path animated:YES];
++    NSURL *url = SGRExternalSong(_songs[path.row][@"url"]);
++    if (!url) return;
++    _probe.done = nil;
++    [_probe finish:nil];
++    _probe = [SGRFileProbe new];
++    __weak SGRUnreleasedAlbum *weakSelf = self;
++    NSString *name = _songs[path.row][@"name"];
++    self.navigationItem.prompt = @"Finding audio…";
++    _probe.done = ^(NSURL *audio) {
++        SGRUnreleasedAlbum *page = weakSelf;
++        page.navigationItem.prompt = nil;
++        if (!page.view.window) return;
++        if (!audio) { SGShowToast(@"No playable audio link", url.host); return; }
++        SGRStation *song = [[SGRStation alloc] initWithID:[@"file:" stringByAppendingString:NSUUID.UUID.UUIDString]
++            name:name country:@"" region:page.title language:@"" genre:SGRRadioAll mood:SGRRadioAll streams:@[audio] artwork:page.cover];
++        [SGRRadioPlayer.shared play:song inStations:@[song]];
++        SGRRadioNowPlayingViewController *screen = [SGRRadioNowPlayingViewController new];
++        screen.modalPresentationStyle = UIModalPresentationOverFullScreen;
++        SGPresentDark(screen);
++        [page presentViewController:screen animated:YES completion:nil];
++    };
++    [_probe start:url];
++}
++@end
++
++@interface SGRUnreleasedShelf : SGROwnBlock
++- (instancetype)initWithAlbums:(NSArray *)albums owner:(UIViewController *)owner;
++@end
++
++@implementation SGRUnreleasedShelf {
++    UIScrollView *_strip;
++}
++- (CGFloat)tallFor:(CGFloat)wide { return 184; }
++- (instancetype)initWithAlbums:(NSArray *)albums owner:(UIViewController *)owner {
++    if (!(self = [super initWithFrame:CGRectZero])) return nil;
++    _strip = [[UIScrollView alloc] initWithFrame:self.bounds];
++    _strip.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
++    _strip.showsHorizontalScrollIndicator = NO;
++    [self addSubview:_strip];
++    __weak UIViewController *parent = owner;
++    CGFloat x = 16;
++    for (NSDictionary *album in albums) {
++        NSString *name = album[@"title"];
++        NSArray *tracks = album[@"tracks"];
++        UIButton *tile = [UIButton buttonWithType:UIButtonTypeCustom];
++        tile.frame = CGRectMake(x, 0, 132, 180);
++        UIImageView *art = [[UIImageView alloc] initWithFrame:CGRectMake(0, 0, 132, 132)];
++        art.layer.cornerRadius = 9;
++        art.clipsToBounds = YES;
++        art.contentMode = UIViewContentModeScaleAspectFill;
++        art.backgroundColor = UIColor.secondarySystemFillColor;
++        art.image = [UIImage systemImageNamed:@"music.note.list"];
++        [tile addSubview:art];
++        NSString *path = album[@"cover"];
++        NSURL *cover = SGRExternalSong([path hasPrefix:@"/cover?"] ? [kAlbumService stringByAppendingString:path] : path);
++        __weak UIImageView *target = art;
++        if ([cover.scheme.lowercaseString isEqual:@"https"]) {
++            [[NSURLSession.sharedSession dataTaskWithURL:cover completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
++                UIImage *image = data.length ? [UIImage imageWithData:data] : nil;
++                if (image) dispatch_async(dispatch_get_main_queue(), ^{ target.image = image; });
++            }] resume];
++        }
++        NSString *count = [NSString stringWithFormat:@"%lu %@", (unsigned long)tracks.count, tracks.count == 1 ? @"song" : @"songs"];
++        for (int i = 0; i < 2; i++) {
++            UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(0, 137 + 19*i, 132, 19)];
++            label.text = i ? count : name;
++            label.font = i ? [UIFont systemFontOfSize:13] : [UIFont boldSystemFontOfSize:15];
++            label.textColor = i ? SGRSecondary() : SGRPrimary();
++            [tile addSubview:label];
++        }
++        tile.accessibilityLabel = [NSString stringWithFormat:@"%@, %@", name, count];
++        [tile addAction:[UIAction actionWithHandler:^(UIAction *action) {
++            SGRUnreleasedAlbum *page = [[SGRUnreleasedAlbum alloc] initWithStyle:UITableViewStyleInsetGrouped];
++            page.title = name;
++            page.songs = tracks;
++            page.cover = cover;
++            UINavigationController *nav = [[UINavigationController alloc] initWithRootViewController:page];
++            SGPresentDark(nav);
++            [parent presentViewController:nav animated:YES completion:nil];
++        }] forControlEvents:UIControlEventTouchUpInside];
++        [_strip addSubview:tile];
++        x += 146;
++    }
++    _strip.contentSize = CGSizeMake(x, 180);
++    return self;
++}
++@end
++
 +@implementation SGROwnArtistPage {
++    NSArray *_unreleased;
++    NSURLSessionDataTask *_albumRequest;
 +    NSDictionary *_item;
 +    SGROwnHead *_top;
 +    NSMutableDictionary<NSString *, NSArray<NSDictionary *> *> *_read;
@@ -8452,6 +8844,36 @@ index 00000000..6e63bf95
 +    if (self.theirs) [all addObject:[UIMenu menuWithTitle:@"" image:nil identifier:nil options:UIMenuOptionsDisplayInline
 +                                                 children:@[entry(@"More options", @"ellipsis.circle", ^{ [weakSelf press:kDots]; })]]];
 +    return all;
++}
++
++- (void)loadUnreleased:(NSString *)name {
++    [_albumRequest cancel];
++    _unreleased = nil;
++    if (!name.length) return;
++    NSURLComponents *parts = [NSURLComponents componentsWithString:[kAlbumService stringByAppendingString:@"/albums"]];
++    parts.queryItems = @[[NSURLQueryItem queryItemWithName:@"artist" value:name]];
++    parts.percentEncodedQuery = [parts.percentEncodedQuery stringByReplacingOccurrencesOfString:@"+" withString:@"%2B"];
++    __weak SGROwnArtistPage *weakSelf = self;
++    __weak SGROwnHead *head = _top;
++    NSURLRequest *request = [NSURLRequest requestWithURL:parts.URL cachePolicy:NSURLRequestUseProtocolCachePolicy timeoutInterval:120];
++    _albumRequest = [NSURLSession.sharedSession dataTaskWithRequest:request completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
++        if (error.code == NSURLErrorCancelled) return;
++        id body = data.length ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
++        NSArray *albums = [body isKindOfClass:NSDictionary.class] ? body[@"albums"] : nil;
++        if ([albums isKindOfClass:NSArray.class] && !albums.count) return;
++        dispatch_async(dispatch_get_main_queue(), ^{
++            SGROwnArtistPage *me = weakSelf;
++            if (!me || !head || me->_top != head) return;
++            if (![albums isKindOfClass:NSArray.class]) {
++                SGShowToast(@"Unreleased unavailable", @"Reopen the artist to retry.");
++                return;
++            }
++            me->_unreleased = @[[[SGROwnHeading alloc] initWithText:@"Unreleased" more:nil size:18],
++                                [[SGRUnreleasedShelf alloc] initWithAlbums:albums owner:me]];
++            [me stand];
++        });
++    }];
++    [_albumRequest resume];
 +}
 +
 +- (void)read:(BOOL)fresh {
@@ -8501,6 +8923,7 @@ index 00000000..6e63bf95
 +    _moves = NO;
 +    _asked = 0;
 +    self.rows = @[];
++    [self loadUnreleased:name];
 +    [self stand];
 +    [self ready:YES];
 +
@@ -8653,6 +9076,7 @@ index 00000000..6e63bf95
 +    NSMutableArray *feet = [NSMutableArray array], *live = [NSMutableArray array], *studio = [NSMutableArray array];
 +    for (NSDictionary *album in byYear(_read[SGRExploreAlbums])) [playedLive(album) ? live : studio addObject:album];
 +    [self add:@"Albums" items:studio all:_item[SGRExploreAlbums] to:feet];
++    if (_unreleased) [feet addObjectsFromArray:_unreleased];
 +    [self add:@"Singles & EPs" items:byYear(_read[SGRExploreSingles]) all:_item[SGRExploreSingles] to:feet];
 +    [self add:@"Artist Playlists" items:_read[@"lists"] all:nil to:feet];
 +    [self add:@"Live Albums" items:live all:nil to:feet];
