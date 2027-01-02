@@ -15,8 +15,8 @@ link="$IPA_URL"
 unset IPA_URL PREBUILT GOROOT
 
 # --- Music.patch ---
-patch_size=3073353
-patch_sum=c1c38c52f31e4c6a968148f77127de2384263bce530be1d1008ec0f9ac6190ea
+patch_size=3117682
+patch_sum=5f90bba335d6570cda773cadd0965625fe8fea4333b6bbbfac575685d5ec30d9
 patch_is_right() { [ "$( (shasum -a 256 Music.patch 2>/dev/null || sha256sum Music.patch) | cut -d' ' -f1)" = "$patch_sum" ]; }
 check_patch() {
   [ -f Music.patch ] || { echo "Music.patch is missing. Put it next to build.sh."; return 1; }
@@ -196,7 +196,7 @@ with zipfile.ZipFile(files[0]) as z:
     libs=[n for n in names if n.endswith("/Frameworks/spotifyglass.dylib") and n.count("/")==3]
     if len(libs)!=1: raise SystemExit("Expected exactly one main uxvify library")
     binary=z.read(libs[0])
-    for marker in ("SGAppleMusicLook","SGRSongWash","SGRArtistAboutSheet","SGAudioQualityChoice","SGRAccountBar","SGRLibraryCategoryRow","SGRMixHero","SGRExplorePage","SGRDiscoverCard","SGRDiscoverFeed","SGRDiscoverPlayer","SGRDiscoverLine","SGROwnCodeController","SGRDiscoverBar","SGRLandscapeShade","SGRDiscoverFluid","uxvify:dj","The logo draws itself while your music loads","SGRSoundPage","SGROwnPage","SGRBarFluidView","SGRLiveArtwork","SGROwnSongLine","SGROwnSearchPage","SGROwnMirrorPage","SGROwnRecentsPage","SGROwnUpdatesPage","SGROwnPlaylistsPage","SGROwnProfilePage","SGROwnAccountController","SGSpotifySettingsPage","SGROwnFrame","SGWelcomeController","SGROwnGallery","SGSpotifyEntry","spotifyglass.redesign.own","SGRSettingsField","SGRMixSearchField","Search all settings","≈160 kbps","≈320 kbps"):
+    for marker in ("SGAppleMusicLook","SGRSongWash","SGRArtistAboutSheet","SGAudioQualityChoice","SGRAccountBar","SGRLibraryCategoryRow","SGRMixHero","SGRExplorePage","SGRDiscoverCard","SGRDiscoverFeed","SGRDiscoverPlayer","SGRDiscoverLine","SGROwnCodeController","SGRDiscoverBar","SGRLandscapeShade","SGRDiscoverFluid","uxvify:dj","The logo draws itself while your music loads","SGRSoundPage","SGROwnPage","SGRBarFluidView","SGRLiveArtwork","SGROwnSongLine","SGROwnSearchPage","SGROwnMirrorPage","SGROwnRecentsPage","SGROwnUpdatesPage","SGROwnPlaylistsPage","SGROwnProfilePage","SGROwnAccountController","SGSpotifySettingsPage","SGROwnFrame","SGWelcomeController","SGROwnGallery","SGRFadeLeft","SGSpotifyEntry","spotifyglass.redesign.own","SGRSettingsField","SGRMixSearchField","Search all settings","≈160 kbps","≈320 kbps"):
         if not any(marker.encode(enc) in binary for enc in ("utf-8","utf-16le","utf-16be")):
             raise SystemExit("Missing compiled feature: "+marker+". Replace both Music.patch and build.sh.")
     print("Verified in the packaged app: Apple Music UI, song colours, account and artist sheets, Library page, quality picker and every uxvify setting")
