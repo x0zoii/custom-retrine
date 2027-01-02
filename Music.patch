@@ -3,10 +3,10 @@ DISCOVER
 ========================================================================
 diff --git a/tweak/Sources/Redesigned/Discover/DiscoverCard.h b/tweak/Sources/Redesigned/Discover/DiscoverCard.h
 new file mode 100644
-index 00000000..7f84d1b5
+index 00000000..aa44b217
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Discover/DiscoverCard.h
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,26 @@
 +// Discover: card
 +#import "Redesigned/Own/OwnParts.h"
 +
@@ -31,15 +31,14 @@ index 00000000..7f84d1b5
 +- (void)showPaused:(BOOL)paused;
 +- (void)showWhole:(BOOL)whole;
 +- (void)showShare:(double)share;
-+- (void)showNoWords:(BOOL)none;
 +- (void)load;
 +@end
 diff --git a/tweak/Sources/Redesigned/Discover/DiscoverCard.m b/tweak/Sources/Redesigned/Discover/DiscoverCard.m
 new file mode 100644
-index 00000000..bc8d26aa
+index 00000000..0d6dbb29
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Discover/DiscoverCard.m
-@@ -0,0 +1,512 @@
+@@ -0,0 +1,502 @@
 +// Discover: card
 +#import "DiscoverCard.h"
 +#import "DiscoverFeed.h"
@@ -172,7 +171,7 @@ index 00000000..bc8d26aa
 +    SGRDiscoverButton *_like, *_save, *_more;
 +    UIView *_line, *_done;
 +    UIImageView *_pause;
-+    BOOL _liked, _loaded, _moves, _loading, _wholeShown, _pausedShown, _wordless;
++    BOOL _liked, _loaded, _moves, _loading, _wholeShown, _pausedShown;
 +    CGFloat _far;
 +    double _shareShown;
 +}
@@ -391,15 +390,6 @@ index 00000000..bc8d26aa
 +    CGFloat wide = whole.size.width * share;
 +    _done.frame = CGRectMake(fromRight(self) ? whole.size.width - wide : 0, 0, wide, kBar);
 +}
-+- (void)showNoWords:(BOOL)none {
-+    if (_wordless == none) return;
-+    _wordless = none;
-+    [self setNeedsLayout];
-+    if (!self.window) return;
-+    [UIView animateWithDuration:SGRReduceMotion() ? 0 : 0.6 delay:0 usingSpringWithDamping:0.86 initialSpringVelocity:0
-+                        options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:^{ [self layoutIfNeeded]; } completion:nil];
-+}
-+
 +- (void)setCurrent:(BOOL)current {
 +    if (_current == current) return;
 +    _current = current;
@@ -523,8 +513,7 @@ index 00000000..bc8d26aa
 +    SGRPut(_over, self.bounds);
 +    CGFloat info = foot - kInfo, side = wide - kRailEnd - kRail, room = side - margin - 12, from = _top + 104;
 +    CGFloat cover = MIN(kCover, MIN(wide - 64, round((info - from) * 0.61)));
-+    CGFloat lie = _wordless ? MAX(from, MIN(round((tall - cover) / 2), info - 24 - cover)) : from;
-+    SGRPut(_well, CGRectMake(round((wide - cover) / 2), lie, cover, cover));
++    SGRPut(_well, CGRectMake(round((wide - cover) / 2), from, cover, cover));
 +    _picture.frame = _well.bounds;
 +    if (_motion) _motion.frame = _picture.bounds;
 +    CGFloat words = from + cover + 18;
@@ -1043,10 +1032,10 @@ index 00000000..652ae389
 +@end
 diff --git a/tweak/Sources/Redesigned/Discover/DiscoverPage.m b/tweak/Sources/Redesigned/Discover/DiscoverPage.m
 new file mode 100644
-index 00000000..d1613453
+index 00000000..6d1fbd5b
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Discover/DiscoverPage.m
-@@ -0,0 +1,723 @@
+@@ -0,0 +1,750 @@
 +// Discover: page
 +#import "DiscoverCard.h"
 +#import "DiscoverFeed.h"
@@ -1106,7 +1095,8 @@ index 00000000..d1613453
 +    CGSize _laid;
 +    NSUInteger _ticks, _beats;
 +    NSUInteger _between;
-+    BOOL _up, _placing, _covered;
++    BOOL _up, _placing, _covered, _away;
++    NSUInteger _looks, _unseen;
 +}
 +
 +- (NSString *)spt_pageIdentifier { return @"uxvify"; }
@@ -1221,10 +1211,12 @@ index 00000000..d1613453
 +        _link.preferredFrameRateRange = CAFrameRateRangeMake(30, 120, 60);
 +        [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 +    }
++    _away = NO;
++    _unseen = 0;
++    SGRDiscoverHideBar();
 +    if (_covered) _covered = NO;
 +    else if (_player.song) [_player wake];
 +    _reader = SGKaraokeAcquireReader();
-+    SGRDiscoverHideBar();
 +    SGRHoldTabBarMinimized(YES);
 +    SGRDiscoverCard *card = [self card];
 +    if (card && !_player.song) {
@@ -1243,13 +1235,9 @@ index 00000000..d1613453
 +    _link = nil;
 +    _reader = nil;
 +    UIViewController *root = self.view.window.rootViewController;
-+    _covered = SGPlayerIsOpen() && self.navigationController.topViewController == self && root.presentedViewController && !root.presentedViewController.isBeingDismissed;
-+    if (_covered) {
-+        [_player letGo];
-+        return;
-+    }
++    _covered = _player.whole && SGPlayerIsOpen() && self.navigationController.topViewController == self && root.presentedViewController && !root.presentedViewController.isBeingDismissed;
 +    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(playCurrent) object:nil];
-+    [_player rest];
++    if (!_covered) [_player rest];
 +    SGRBarFadeWear(nil, self);
 +    SGRDiscoverShowBar();
 +    SGRHoldTabBarMinimized(NO);
@@ -1283,14 +1271,52 @@ index 00000000..d1613453
 +}
 +- (void)wentBack {
 +    if (!_up) return;
-+    [_player sleep];
++    [_player rest];
++    SGRDiscoverGuard();
 +    _link.paused = YES;
 +}
 +- (void)cameBack {
 +    if (!_up) return;
 +    _link.paused = NO;
++    _unseen = 0;
++    if (_away) return;
++    SGRDiscoverHideBar();
 +    [_player wake];
 +    [self playerChanged];
++}
++
++- (BOOL)isOpen {
++    UIWindow *window = self.viewIfLoaded.window;
++    if (!window || window.hidden || SGPlayerIsOpen() || self.navigationController.topViewController != self) return NO;
++    for (UIView *view = self.view; view && view != window; view = view.superview) if (view.hidden || view.alpha < 0.02) return NO;
++    CGRect seen = CGRectIntersection([self.view convertRect:self.view.bounds toView:window], window.bounds);
++    if (CGRectIsNull(seen) || seen.size.width < window.bounds.size.width * 0.4 || seen.size.height < window.bounds.size.height * 0.4) return NO;
++    for (UIViewController *up = self.parentViewController; up; up = up.parentViewController) {
++        if (![up respondsToSelector:@selector(selectedViewController)]) continue;
++        UIViewController *picked = [(UITabBarController *)up selectedViewController];
++        if (picked && ![self isUnder:picked] && picked.viewIfLoaded.window && !picked.view.hidden && picked.view.alpha > 0.5) return NO;
++    }
++    return YES;
++}
++- (void)lookAround {
++    if ([self isOpen]) {
++        _unseen = 0;
++        if (!_away) return;
++        _away = NO;
++        SGRDiscoverHideBar();
++        SGRHoldTabBarMinimized(YES);
++        [_player wake];
++        [self tellBars];
++        [self playerChanged];
++        return;
++    }
++    if (_away || ++_unseen < 2) return;
++    _away = YES;
++    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(playCurrent) object:nil];
++    [_player rest];
++    SGRBarFadeWear(nil, self);
++    SGRDiscoverShowBar();
++    SGRHoldTabBarMinimized(NO);
 +}
 +
 +#pragma mark - the songs
@@ -1418,7 +1444,6 @@ index 00000000..d1613453
 +    if (!CGRectEqualToRect(card.frame, frame)) card.frame = frame;
 +    card.top = self.view.safeAreaInsets.top;
 +    card.foot = _foot;
-+    if (i != _index) [card showNoWords:SGRDiscoverWordless(card.song)];
 +    [card load];
 +    [card layoutIfNeeded];
 +}
@@ -1431,7 +1456,7 @@ index 00000000..d1613453
 +}
 +- (void)tellBars {
 +    UIColor *color = [self card].color;
-+    if (_up && color) SGRBarFadeWear(color, self);
++    if (_up && !_away && color) SGRBarFadeWear(color, self);
 +}
 +
 +- (void)card:(SGRDiscoverCard *)card asked:(SGRDiscoverAsk)what {
@@ -1564,7 +1589,6 @@ index 00000000..d1613453
 +    [card showShare:0];
 +    [card showWhole:NO];
 +    [card showPaused:NO];
-+    [card showNoWords:SGRDiscoverWordless(card.song)];
 +    [card showLoading:YES];
 +    [self tellBars];
 +    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(playCurrent) object:nil];
@@ -1575,22 +1599,16 @@ index 00000000..d1613453
 +}
 +- (void)playCurrent {
 +    SGRDiscoverCard *card = [self card];
-+    if (!_up || !card) return;
++    if (!_up || _away || !card) return;
 +    [_player play:card.song];
 +}
 +- (void)rested {
 +    if (_pages.isTracking || _pages.isDecelerating) return;
 +    [_feed reached:_index];
 +    [self makeCards];
-+    __weak SGRExplorePage *weakSelf = self;
 +    for (NSUInteger i = _index + 1; i <= _index + 2; i++) {
 +        NSDictionary *song = [self songAt:i];
-+        if (!song) continue;
-+        SGRDiscoverFindPart(song, ^(SGRDiscoverPart *part) {
-+            SGRExplorePage *me = weakSelf;
-+            if (!me) return;
-+            for (SGRDiscoverCard *card in me->_cards.allValues) if (card != [me card] && [card.song isEqual:song]) [card showNoWords:SGRDiscoverWordless(song)];
-+        });
++        if (song) SGRDiscoverFindPart(song, nil);
 +    }
 +}
 +
@@ -1618,10 +1636,8 @@ index 00000000..d1613453
 +    NSArray<SGKaraokeLine *> *lines = SGRDiscoverLines(card.song);
 +    if (!lines.count) {
 +        [_line clear];
-+        if (SGRDiscoverWordless(card.song) || (_ticks > 90 && !SGRDiscoverLooking(card.song))) [card showNoWords:YES];
 +        return;
 +    }
-+    [card showNoWords:NO];
 +    if (!_line) {
 +        _line = [[SGRDiscoverLine alloc] initWithFrame:card.words.bounds];
 +        _line.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -1632,6 +1648,9 @@ index 00000000..d1613453
 +
 +- (void)tick {
 +    if (!_up) return;
++    BOOL whole = _player.whole && SGPlayerIsOpen();
++    if (!whole && ++_looks % 12 == 0) [self lookAround];
++    if (whole || _away) return;
 +    _ticks++;
 +    SGRDiscoverCard *card = [self card];
 +    if (!card || ![_player.song[SGRExploreURI] isEqual:card.song[SGRExploreURI]]) {
@@ -1641,10 +1660,7 @@ index 00000000..d1613453
 +        return;
 +    }
 +    if (!_player.sounds) _ticks = 0;
-+    if (SGPlayerIsOpen()) {
-+        [_player letGo];
-+        return;
-+    }
++    if (SGPlayerIsOpen()) return;
 +    if (_pages.isTracking || _pages.isDragging || _pages.isDecelerating) return;
 +    BOOL runs = SGFlag(SGRKeyDiscoverRuns, YES) && _index + 1 < _songs.count && !card.menuUp && !self.view.window.rootViewController.presentedViewController;
 +    [card showShare:_player.share];
@@ -1772,10 +1788,10 @@ index 00000000..d1613453
 +@end
 diff --git a/tweak/Sources/Redesigned/Discover/DiscoverPreview.h b/tweak/Sources/Redesigned/Discover/DiscoverPreview.h
 new file mode 100644
-index 00000000..86d433b3
+index 00000000..806a46a0
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Discover/DiscoverPreview.h
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,38 @@
 +// Discover: preview
 +#import <Foundation/Foundation.h>
 +
@@ -1789,11 +1805,11 @@ index 00000000..86d433b3
 +@class SGKaraokeLine;
 +SGRDiscoverPart *SGRDiscoverPartIn(NSArray<SGKaraokeLine *> *lines, NSInteger length);
 +NSArray<SGKaraokeLine *> *SGRDiscoverLines(NSDictionary *song);
-+BOOL SGRDiscoverLooking(NSDictionary *song);
-+BOOL SGRDiscoverWordless(NSDictionary *song);
 +
 +void SGRDiscoverShowBar(void);
 +void SGRDiscoverHideBar(void);
++void SGRDiscoverGuard(void);
++void SGRDiscoverForget(void);
 +
 +@interface SGRDiscoverPlayer : NSObject
 +@property (nonatomic, copy) dispatch_block_t changed;
@@ -1808,9 +1824,7 @@ index 00000000..86d433b3
 +- (void)play:(NSDictionary *)song;
 +- (void)toggle;
 +- (void)playWhole:(NSArray<NSDictionary *> *)after;
-+- (void)letGo;
 +- (void)rest;
-+- (void)sleep;
 +- (void)wake;
 +- (void)stop;
 +- (void)leave;
@@ -1818,10 +1832,10 @@ index 00000000..86d433b3
 +@end
 diff --git a/tweak/Sources/Redesigned/Discover/DiscoverPreview.m b/tweak/Sources/Redesigned/Discover/DiscoverPreview.m
 new file mode 100644
-index 00000000..6603f7ca
+index 00000000..49982874
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Discover/DiscoverPreview.m
-@@ -0,0 +1,498 @@
+@@ -0,0 +1,516 @@
 +// Discover: preview
 +#import "DiscoverPreview.h"
 +#import "Core/SGCore.h"
@@ -1923,16 +1937,6 @@ index 00000000..6603f7ca
 +    if (!lines.count || SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone) lines = found()[song[SGRExploreURI] ?: @""];
 +    return lines;
 +}
-+BOOL SGRDiscoverLooking(NSDictionary *song) {
-+    NSString *track = trackID(song);
-+    return track && (asked()[song[SGRExploreURI]] || SGKaraokeLooking(track));
-+}
-+
-+BOOL SGRDiscoverWordless(NSDictionary *song) {
-+    NSString *uri = song[SGRExploreURI];
-+    return uri && parts()[uri] && !SGRDiscoverLooking(song) && !SGRDiscoverLines(song).count;
-+}
-+
 +void SGRDiscoverFindPart(NSDictionary *song, void (^done)(SGRDiscoverPart *)) {
 +    NSString *uri = song[SGRExploreURI], *track = trackID(song);
 +    if (!track) {
@@ -1982,36 +1986,51 @@ index 00000000..6603f7ca
 +#pragma mark - the song from before
 +
 +static SGPlace *sg_before;
-+static BOOL sg_beforePlayed, sg_slept;
-+static NSString *sg_last;
++static NSMutableArray<NSString *> *sg_sent;
++static BOOL sg_open;
++static NSTimeInterval sg_left;
 +
 +static NSString *playingNow(void) { return SGURIString(SGPlayerState().track.URI); }
 +static NSTimeInterval clockNow(void) { return NSProcessInfo.processInfo.systemUptime; }
 +
++static BOOL isPreview(void) {
++    NSString *uri = playingNow();
++    if (!sg_sent.count || !uri || [uri hasPrefix:@"spotify:ad:"]) return NO;
++    NSString *context = SGURIString(SGPlayerState().contextURI);
++    if (context.length && [sg_sent containsObject:context]) return YES;
++    if ([uri isEqual:sg_before.track] || ![sg_sent containsObject:uri]) return NO;
++    return !context.length || (!sg_open && clockNow() - sg_left < 5);
++}
++
++static void noteSent(NSString *uri) {
++    if (!sg_sent) sg_sent = [NSMutableArray array];
++    [sg_sent removeObject:uri];
++    [sg_sent addObject:uri];
++    if (sg_sent.count > 12) [sg_sent removeObjectAtIndex:0];
++}
++
 +static void keepBefore(void) {
 +    NSString *uri = playingNow();
-+    if ([uri isEqual:sg_last] || [uri hasPrefix:@"spotify:ad:"]) return;
-+    if (sg_slept && [uri isEqual:sg_before.track] && !SGSpotifyActive(SGPlayerState())) {
-+        sg_slept = NO;
-+        return;
-+    }
-+    sg_slept = NO;
-+    sg_before = nil;
-+    sg_beforePlayed = NO;
-+    if (!uri) return;
 +    SPTPlayerState *state = SGPlayerState();
++    if (isPreview() || [uri hasPrefix:@"spotify:ad:"] || ([uri isEqual:sg_before.track] && !SGSpotifyActive(state))) return;
++    sg_before = nil;
++    if (!uri) return;
 +    sg_before = [SGPlace placeIn:state];
 +    if (!sg_before && ([uri hasPrefix:@"spotify:track:"] || [uri hasPrefix:@"spotify:episode:"]))
 +        sg_before = [SGPlace placeInContext:uri track:uri title:state.track.trackTitle seconds:SGReportedSeconds(state)];
-+    sg_beforePlayed = SGSpotifyActive(state);
 +}
 +
-+#pragma mark - the mini player after Discover
++static void pauseNow(void) {
++    id<SPTPlayer> player = SGSpotifyPlayer();
++    if ([player respondsToSelector:@selector(pause:)]) [player pause:nil];
++}
++
++#pragma mark - silence after Discover
 +
 +@interface SGRDiscoverBar : NSObject <SGPlayerStateObserver>
-+@property (nonatomic) BOOL waits;
++@property (nonatomic) BOOL watches, shows, settled;
 +@property (nonatomic) NSUInteger turn;
-+@property (nonatomic) NSTimeInterval from;
++@property (nonatomic) NSTimeInterval from, paused;
 +@end
 +@implementation SGRDiscoverBar
 ++ (instancetype)shared {
@@ -2024,56 +2043,94 @@ index 00000000..6603f7ca
 +    return bar;
 +}
 +- (void)playerStateDidChange:(SPTPlayerState *)state { [self look]; }
++- (void)quiet {
++    if (clockNow() - _paused < 0.2) return;
++    _paused = clockNow();
++    pauseNow();
++}
 +- (void)look {
-+    if (!_waits || clockNow() - _from < 0.35) return;
++    if (!_watches || sg_open) return;
 +    NSString *uri = playingNow();
-+    BOOL theirs = clockNow() - _from > 6.5 && SGSpotifyActive(SGPlayerState());
-+    if (!uri || (!theirs && [uri isEqual:sg_last] && ![uri isEqual:sg_before.track])) return;
-+    [self show];
++    BOOL active = SGSpotifyActive(SGPlayerState());
++    if (isPreview()) {
++        if (active) [self quiet];
++        return;
++    }
++    if (!uri) return;
++    if (!_settled && sg_before && [uri isEqual:sg_before.track] && clockNow() - _from < 4) {
++        if (active) [self quiet];
++        else _settled = YES;
++    }
++    if (clockNow() - _from > 0.35) [self show];
 +}
 +- (void)show {
-+    _waits = NO;
-+    sg_last = nil;
++    if (!_shows) return;
++    _shows = NO;
 +    SGRNowPlayingBarHoldAway(NO);
 +}
 +- (void)after:(NSTimeInterval)seconds run:(void (^)(SGRDiscoverBar *))work {
 +    NSUInteger mine = _turn;
 +    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-+        if (self->_waits && self->_turn == mine) work(self);
++        if (self->_watches && self->_turn == mine) work(self);
 +    });
 +}
-+- (void)begin {
-+    if (_waits) return;
-+    _waits = YES;
++- (void)beginShowing:(BOOL)shows {
++    if (shows) _shows = YES;
++    if (_watches) {
++        [self look];
++        return;
++    }
++    _watches = YES;
++    _settled = NO;
 +    _turn++;
-+    _from = clockNow();
-+    for (NSNumber *at in @[@0.4, @0.8, @1.5]) [self after:at.doubleValue run:^(SGRDiscoverBar *bar) { [bar look]; }];
-+    [self after:3 run:^(SGRDiscoverBar *bar) {
++    _paused = 0;
++    _from = sg_left = clockNow();
++    for (NSNumber *at in @[@0.25, @0.5, @0.8, @1.2, @1.7, @2.3, @4, @5, @6.5, @8, @10, @13, @17, @22, @27])
++        [self after:at.doubleValue run:^(SGRDiscoverBar *bar) { [bar look]; }];
++    for (NSNumber *at in @[@3, @7]) [self after:at.doubleValue run:^(SGRDiscoverBar *bar) {
 +        [bar look];
-+        if (bar.waits) [sg_before playPaused:!sg_beforePlayed];
++        if (!isPreview() || !sg_before) return;
++        bar.settled = NO;
++        [sg_before playPaused:YES];
 +    }];
-+    [self after:7 run:^(SGRDiscoverBar *bar) {
++    [self after:30 run:^(SGRDiscoverBar *bar) {
 +        [bar look];
-+        if (bar.waits && sg_before) [bar show];
++        if (isPreview()) return;
++        [sg_sent removeAllObjects];
++        [bar show];
++        bar.watches = NO;
 +    }];
 +}
 +- (void)end {
-+    _waits = NO;
++    _watches = _shows = NO;
 +    _turn++;
 +}
 +@end
 +
 +void SGRDiscoverShowBar(void) {
-+    if (!sg_last) {
-+        [SGRDiscoverBar.shared end];
-+        SGRNowPlayingBarHoldAway(NO);
++    sg_open = NO;
++    if (sg_sent.count) {
++        [SGRDiscoverBar.shared beginShowing:YES];
 +        return;
 +    }
-+    [SGRDiscoverBar.shared begin];
++    [SGRDiscoverBar.shared end];
++    SGRNowPlayingBarHoldAway(NO);
++}
++void SGRDiscoverGuard(void) {
++    sg_open = NO;
++    if (sg_sent.count) [SGRDiscoverBar.shared beginShowing:NO];
 +}
 +void SGRDiscoverHideBar(void) {
++    sg_open = YES;
 +    [SGRDiscoverBar.shared end];
 +    SGRNowPlayingBarHoldAway(YES);
++}
++void SGRDiscoverForget(void) {
++    [sg_sent removeAllObjects];
++    sg_before = nil;
++    if (sg_open) return;
++    [SGRDiscoverBar.shared show];
++    [SGRDiscoverBar.shared end];
 +}
 +
 +#pragma mark - the playing
@@ -2088,8 +2145,6 @@ index 00000000..6603f7ca
 +    NSTimeInterval _sent, _sought;
 +    BOOL _heard, _ran, _held;
 +    NSUInteger _tries;
-+    NSString *_hush;
-+    NSTimeInterval _hushUntil;
 +}
 +
 +- (instancetype)init {
@@ -2098,7 +2153,12 @@ index 00000000..6603f7ca
 +    return self;
 +}
 +
-+- (BOOL)sounds { return _song && _ours && [playingNow() isEqual:_song[SGRExploreURI]]; }
++- (BOOL)sounds {
++    NSString *uri = playingNow(), *mine = _song[SGRExploreURI];
++    if (!mine || !_ours || !uri) return NO;
++    if ([uri isEqual:mine]) return YES;
++    return !_whole && ![uri hasPrefix:@"spotify:ad:"] && [SGURIString(SGPlayerState().contextURI) isEqual:mine];
++}
 +- (BOOL)playing {
 +    SPTPlayerState *state = SGPlayerState();
 +    return self.sounds && state.isPlaying && !state.isPaused && !(state.isLoading);
@@ -2106,15 +2166,7 @@ index 00000000..6603f7ca
 +- (void)tell { if (self.changed) self.changed(); }
 +- (BOOL)paused { return self.sounds && SGPlayerState().isPaused; }
 +- (void)playerStateDidChange:(SPTPlayerState *)state {
-+    if (_hush) {
-+        if (clockNow() > _hushUntil) _hush = nil;
-+        else if ((!_song || _resting) && [playingNow() isEqual:_hush] && state.isPlaying && !state.isPaused) [self run:NO];
-+    }
-+    if (!_song) return;
-+    if (_resting && !_whole && self.playing) {
-+        [self run:NO];
-+        return;
-+    }
++    if (!_song || (_resting && !_whole)) return;
 +    if (self.playing) _ran = YES;
 +    NSString *uri = playingNow();
 +    if (self.sounds) _heard = YES;
@@ -2138,7 +2190,6 @@ index 00000000..6603f7ca
 +    _resting = NO;
 +    _tries = 0;
 +    _sent = 0;
-+    _hush = nil;
 +    __weak SGRDiscoverPlayer *weakSelf = self;
 +    void (^go)(SGRDiscoverPart *) = ^(SGRDiscoverPart *part) {
 +        SGRDiscoverPlayer *me = weakSelf;
@@ -2158,6 +2209,7 @@ index 00000000..6603f7ca
 +}
 +
 +- (BOOL)send {
++    if (!sg_open) return NO;
 +    id<SGContextPlayer> player = SGPlayer();
 +    Class made = NSClassFromString(@"SPTPlayerTrack");
 +    NSURL *url = [NSURL URLWithString:_song[SGRExploreURI] ?: @""];
@@ -2171,7 +2223,7 @@ index 00000000..6603f7ca
 +    if ([options respondsToSelector:@selector(setSeekTo:)]) options.seekTo = @(_part.start / 1000.0);
 +    if (_held && [options respondsToSelector:@selector(setInitiallyPaused:)]) options.initiallyPaused = YES;
 +    _ours = YES;
-+    sg_last = [_song[SGRExploreURI] copy];
++    noteSent([_song[SGRExploreURI] copy]);
 +    _sent = clockNow();
 +    _sought = 0;
 +    [player playContext:context options:options];
@@ -2188,7 +2240,7 @@ index 00000000..6603f7ca
 +- (void)run:(BOOL)run {
 +    id<SPTPlayer> player = SGSpotifyPlayer();
 +    if (run && [player respondsToSelector:@selector(resume:)]) [player resume:nil];
-+    if (!run && [player respondsToSelector:@selector(pause:)]) [player pause:nil];
++    if (!run) pauseNow();
 +}
 +
 +- (void)toggle {
@@ -2201,13 +2253,6 @@ index 00000000..6603f7ca
 +    [self run:!_held];
 +}
 +
-+- (void)letGo {
-+    if (_whole || !self.sounds) return;
-+    _whole = YES;
-+    sg_before = nil;
-+    sg_last = nil;
-+    [self tell];
-+}
 +- (void)playWhole:(NSArray<NSDictionary *> *)after {
 +    if (!_song) return;
 +    NSMutableArray *songs = [NSMutableArray arrayWithObject:_song[SGRExploreURI]];
@@ -2220,8 +2265,7 @@ index 00000000..6603f7ca
 +    }
 +    _ours = _whole = YES;
 +    _held = NO;
-+    sg_before = nil;
-+    sg_last = nil;
++    SGRDiscoverForget();
 +    _sent = clockNow();
 +    NSUInteger mine = _turn;
 +    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.9 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -2230,32 +2274,20 @@ index 00000000..6603f7ca
 +    [self tell];
 +}
 +
-+- (void)giveBack:(BOOL)quiet {
-+    if (!_ours || _whole || !sg_last) return;
-+    if (![playingNow() isEqual:sg_last] && clockNow() - _sent > 3) {
-+        _ours = NO;
-+        sg_last = nil;
-+        return;
-+    }
++- (void)giveBack {
++    if (!_ours || _whole) return;
 +    _turn++;
-+    [self run:NO];
-+    _hush = [sg_last isEqual:sg_before.track] ? nil : sg_last;
-+    _hushUntil = clockNow() + 6;
-+    sg_slept = quiet;
-+    [sg_before playPaused:quiet || !sg_beforePlayed];
 +    _ours = _heard = NO;
++    if (!sg_sent.count) return;
++    pauseNow();
++    if (sg_before.track) [sg_sent removeObject:sg_before.track];
++    [sg_before playPaused:YES];
 +}
 +- (void)rest {
 +    if (_resting) return;
 +    _restedPlaying = !self.paused;
 +    _resting = YES;
-+    [self giveBack:NO];
-+}
-+- (void)sleep {
-+    if (_resting) return;
-+    _restedPlaying = !self.paused;
-+    _resting = YES;
-+    [self giveBack:YES];
++    [self giveBack];
 +}
 +- (void)wake {
 +    if (!_resting) return;
@@ -2275,7 +2307,7 @@ index 00000000..6603f7ca
 +    _part = nil;
 +}
 +- (void)leave {
-+    if (!_resting) [self giveBack:NO];
++    if (!_resting) [self giveBack];
 +    _turn++;
 +    _ours = _whole = _resting = _heard = _calm = NO;
 +    _song = nil;
@@ -2368,13 +2400,14 @@ index 00000000..213c1bb9
 +void SGRExploreSongs(NSString *uri, void (^done)(NSArray<NSString *> *songs));
 diff --git a/tweak/Sources/Redesigned/Explore/ExploreFeed.m b/tweak/Sources/Redesigned/Explore/ExploreFeed.m
 new file mode 100644
-index 00000000..4425914e
+index 00000000..1a2d6d06
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Explore/ExploreFeed.m
-@@ -0,0 +1,645 @@
+@@ -0,0 +1,647 @@
 +// Explore parts: feed
 +#import "ExploreFeed.h"
 +#import "Core/SGLog.h"
++#import "Redesigned/Discover/DiscoverPreview.h"
 +#import "Shared/Player/PlayerState.h"
 +#import "Shared/Player/TrackPlayback.h"
 +#import "Shared/SpotifyMetadata/SGShowCover.h"
@@ -2983,6 +3016,7 @@ index 00000000..4425914e
 +    SPTPlayerContext *context = SGTrackContext(tracks, page);
 +    SPTPlayOptions *options = SGTrackPlayOptions([NSURL URLWithString:songs[first]], nil, shuffle);
 +    if (!context || !options) return NO;
++    SGRDiscoverForget();
 +    [player playContext:context options:options];
 +    return YES;
 +}
@@ -4832,7 +4866,7 @@ OUR PAGES: LIBRARY, PLAYLISTS, ALBUMS, ARTISTS, PROFILE, ACCOUNT
 ========================================================================
 diff --git a/tweak/Sources/Redesigned/Own/OwnAccount.m b/tweak/Sources/Redesigned/Own/OwnAccount.m
 new file mode 100644
-index 00000000..7741b24b
+index 00000000..9795ff62
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnAccount.m
 @@ -0,0 +1,374 @@
@@ -5117,7 +5151,7 @@ index 00000000..7741b24b
 +    };
 +    SGROwnAccountCard *settings = [[SGROwnAccountCard alloc] initWithRows:@[
 +        part(@"Settings", @"Sound, playback, downloads and devices", @"gearshape", SGSettingsGroupGeneral),
-+        part(@"Privacy & Security", @"Your account, what others see, and ads", @"lock", SGSettingsGroupPrivacy),
++        part(@"Privacy & Security", @"Your account and what others see", @"lock", SGSettingsGroupPrivacy),
 +        part(@"App Appearance", @"How the app, its pages and the player look", @"paintbrush", SGSettingsGroupAppearance),
 +    ]];
 +    settings.gap = 26;
@@ -13238,7 +13272,7 @@ index 77024431..2aff6927 100644
      _title.adjustsFontSizeToFitWidth = YES;
      _title.minimumScaleFactor = 0.6;
 diff --git a/tweak/Sources/App/ModSettings.x b/tweak/Sources/App/ModSettings.x
-index 5d672c62..b7b0c67c 100644
+index 5d672c62..5a4ee3a8 100644
 --- a/tweak/Sources/App/ModSettings.x
 +++ b/tweak/Sources/App/ModSettings.x
 @@ -1,16 +1,20 @@
@@ -13602,7 +13636,7 @@ index 5d672c62..b7b0c67c 100644
 +    NSMutableArray<SGModSection *> *kept = [NSMutableArray array];
 +    for (SGModSection *section in sections) {
 +        section.rows = [section.rows filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SGModRow *row, NSDictionary *bindings) {
-+            if (group == SGSettingsGroupPrivacy && [row.searchIdentifier isEqual:namedForLook(@"ads")]) return NO;
++            if (group == SGSettingsGroupPrivacy && [row.searchIdentifier isEqual:namedFor(@"ads")]) return NO;
 +            return groupOf(row) == group;
 +        }]];
 +        if (section.rows.count) [kept addObject:section];
@@ -18562,7 +18596,7 @@ index 8d87e0ca..14220b57 100644
  
  // A progress bar with the time played and the time left under it (PlayerScrubber.m). A finger anywhere on it moves
 diff --git a/tweak/Sources/Redesigned/Player/PlayerLandscape.x b/tweak/Sources/Redesigned/Player/PlayerLandscape.x
-index ad6f32cd..015b5c4c 100644
+index ad6f32cd..8ad061f5 100644
 --- a/tweak/Sources/Redesigned/Player/PlayerLandscape.x
 +++ b/tweak/Sources/Redesigned/Player/PlayerLandscape.x
 @@ -42,6 +42,7 @@
@@ -18603,7 +18637,30 @@ index ad6f32cd..015b5c4c 100644
      [view addSubview:_footShade];
  
      _title = [SGMarqueeLabel playerLabel];
-@@ -860,7 +867,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label,
+@@ -838,11 +845,17 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label,
+         if (shade) clockWidth = MIN(clockWidth, ceil(_clock.intrinsicContentSize.width) + 2 * kArtworkShadePadding);
+         _clock.frame = CGRectMake(clockLeft, top - kButton / 2, clockWidth, kButton);
+     }
+-    put(_more, headRight - kMoreSize / 2, headMiddle);
+-    put(_add, headRight - kMoreSize / 2 - kHeadGap, headMiddle);
+-    UIView *last = _add.hidden ? _more : _add;
+-    put(_refuse, last.center.x - kHeadGap, headMiddle);
+-    CGFloat textWidth = CGRectGetMinX(_refuse.hidden ? last.frame : _refuse.frame) - headLeft, textTop = round(headMiddle - (titleHeight + artistHeight) / 2);
++    _more.hidden = _lines && SGRMixPlayer();
++    CGFloat place = headRight - kMoreSize / 2, textEnd = headRight;
++    UIView *heads[] = {_more, _add, _refuse};
++    for (NSUInteger i = 0; i < 3; i++) {
++        UIView *button = heads[i];
++        put(button, place, headMiddle);
++        if (!button || button.hidden) continue;
++        textEnd = CGRectGetMinX(button.frame);
++        place -= kHeadGap;
++    }
++    CGFloat textWidth = textEnd - headLeft, textTop = round(headMiddle - (titleHeight + artistHeight) / 2);
+     // The two open different pages, so each gets more to touch than its line; less below, where the progress bar's touches begin.
+     CGFloat over = kHeadOver;
+     _head.frame = CGRectMake(headLeft, textTop - over, textWidth, over + titleHeight + artistHeight + kHeadUnder);
+@@ -860,7 +873,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label,
      CGFloat play;
      if (lyricsTransport) {
          if (aside) middle = (start + end) / 2;
@@ -18612,7 +18669,7 @@ index ad6f32cd..015b5c4c 100644
          play = aside ? footTop - kButton / 2 : foot;
      } else {
          play = _sides.two ? coverFoot + (_volume ? SGRSidePlay : SGRSidePlayAlone) : row(_volume ? kPlayRow : kPlayRowAlone);
-@@ -872,13 +879,13 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label,
+@@ -872,13 +885,13 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label,
      put(_next, middle + step, play);
      // Keep the buttons in column coordinates while the shader samples only their row.
      CGRect transport = lyricsTransport ? CGRectUnion(_previous.frame, _next.frame) : CGRectUnion(_shuffle.frame, _repeat.frame);
@@ -18628,7 +18685,7 @@ index ad6f32cd..015b5c4c 100644
      CGFloat nameTop = foot + kFootSize / 2 + 4, nameHeight = ceil(_routeName.font.lineHeight);
      if (aside) {
          // One row with the chosen buttons: a second one would take its height from a framed cover.
-@@ -886,12 +893,20 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label,
+@@ -886,12 +899,20 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label,
          [buttons addObject:_lyricsButton];
          if (_mixerButton) [buttons addObject:_mixerButton];
          [buttons addObjectsFromArray:@[_route, _queue]];
@@ -18652,7 +18709,7 @@ index ad6f32cd..015b5c4c 100644
      } else {
          CGFloat inset = (lyricsTransport ? SGRPlayerExtrasSide : kFootSize) / 2;
          put(_lyricsButton, left + inset, foot);
-@@ -928,12 +943,14 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label,
+@@ -928,12 +949,14 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label,
  }
  - (CGFloat)footerCenterY {
      CGFloat height = self.view.bounds.size.height;
@@ -18668,7 +18725,7 @@ index ad6f32cd..015b5c4c 100644
      if (_scrubber.hidden || !(noArt || lines)) return top;
      CGFloat depth = kBarTouch;
      // Beside the picture the chorus button has its room kept while it is away, or it would move the rows over it.
-@@ -1178,9 +1195,9 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label,
+@@ -1178,9 +1201,9 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label,
      }
      SPTPlayerOptions *options = SGPlayerState().options;
      [self showMode:_shuffle on:options.shufflingContext symbol:@"shuffle"
@@ -18680,7 +18737,7 @@ index ad6f32cd..015b5c4c 100644
  }
  
  - (void)showMode:(SGRGlyphButton *)button on:(BOOL)on symbol:(NSString *)symbol from:(UIControl *)control {
-@@ -1230,6 +1247,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label,
+@@ -1230,6 +1253,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label,
      [_route setNeedsLayout];
      NSString *name = SGRPlayerRouteName();
      _routeName.text = name;
@@ -18688,7 +18745,7 @@ index ad6f32cd..015b5c4c 100644
      _route.accessibilityValue = name;
  }
  
-@@ -1555,6 +1573,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label,
+@@ -1555,6 +1579,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label,
      // The volume row after what it stands in: as it comes back it has iOS look for a volume in sight (PlayerVolume.m).
      _volume.alpha = _controls.alpha;
      if (SGRLyricsHideMode() != SGRLyricsHideControls) [fading addObject:_head];
@@ -20481,6 +20538,22 @@ index 6cfce6f7..486de3fb 100644
      BOOL tinted = voice && ![voice isEqual:UIColor.whiteColor];
      CGFloat waiting = _contrast ? 0.7 : tinted ? 0.49 : 0.40;
      if (mode == SGRLyricsColorCover && tinted) waiting = _contrast ? 0.88 : 0.78;
+diff --git a/tweak/Sources/Redesigned/Lyrics/SGRKaraokeView+Actions.m b/tweak/Sources/Redesigned/Lyrics/SGRKaraokeView+Actions.m
+index d702eee5..084b3505 100644
+--- a/tweak/Sources/Redesigned/Lyrics/SGRKaraokeView+Actions.m
++++ b/tweak/Sources/Redesigned/Lyrics/SGRKaraokeView+Actions.m
+@@ -122,6 +122,11 @@ static const NSTimeInterval kTapPlateHold = 0.12, kTapPlateFade = 0.45;
+ 
+ - (BOOL)gestureRecognizer:(UIGestureRecognizer *)recognizer shouldReceiveTouch:(UITouch *)touch {
+     if ([touch.view isDescendantOfView:_empty]) return NO;
++    if (recognizer == _tap) for (UIView *view = touch.view; view && view != self; view = view.superview) {
++        if (![view isKindOfClass:UIControl.class] || !((UIControl *)view).enabled) continue;
++        [self showPress:NO];
++        return NO;
++    }
+     if (recognizer == _tap && self.tapYieldsToHost && self.tapYieldsToHost(touch)) {
+         [self showPress:NO];
+         return NO;
 diff --git a/tweak/Sources/Redesigned/Lyrics/SGRKaraokeView.m b/tweak/Sources/Redesigned/Lyrics/SGRKaraokeView.m
 index 9c87fead..6cd7b412 100644
 --- a/tweak/Sources/Redesigned/Lyrics/SGRKaraokeView.m
@@ -28229,6 +28302,21 @@ index 03aff69c..b4801ed5 100644
              if (offsets) offsets[row.path] = @(rows.count);
              [rows addObject:row];
          }
+diff --git a/tweak/Sources/Redesigned/ContextMenu/SGRDropdownButtons.x b/tweak/Sources/Redesigned/ContextMenu/SGRDropdownButtons.x
+index ac94941c..b7ff48e9 100644
+--- a/tweak/Sources/Redesigned/ContextMenu/SGRDropdownButtons.x
++++ b/tweak/Sources/Redesigned/ContextMenu/SGRDropdownButtons.x
+@@ -10,6 +10,10 @@ static char kButtonOverlay;
+ @end
+ @implementation SGRDropdownButton
+ - (void)open { if (self.button.enabled) SGRDropdownPresent(self.button, self, self.button.menu, nil); }
++- (BOOL)gestureRecognizerShouldBegin:(UIGestureRecognizer *)recognizer {
++    if (recognizer.view != self && [recognizer isKindOfClass:UITapGestureRecognizer.class]) return NO;
++    return [super gestureRecognizerShouldBegin:recognizer];
++}
+ - (BOOL)accessibilityActivate { if (!self.enabled) return NO; [self open]; return YES; }
+ @end
+ 
 diff --git a/tweak/Sources/Redesigned/Playlist/PlaylistBar.x b/tweak/Sources/Redesigned/Playlist/PlaylistBar.x
 index fed8a803..de415e5a 100644
 --- a/tweak/Sources/Redesigned/Playlist/PlaylistBar.x
