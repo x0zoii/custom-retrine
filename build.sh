@@ -15,8 +15,8 @@ link="$IPA_URL"
 unset IPA_URL PREBUILT GOROOT
 
 # --- Music.patch ---
-patch_size=3140200
-patch_sum=be082e615f881a30ca0c300f4c27454de7d3596554ffe1c6a407bc53b1ef943c
+patch_size=3224505
+patch_sum=aec8f15bb03fc78c990b9df694230ed106193b5ef2820a83585110f20b13a1c1
 patch_is_right() { [ "$( (shasum -a 256 Music.patch 2>/dev/null || sha256sum Music.patch) | cut -d' ' -f1)" = "$patch_sum" ]; }
 check_patch() {
   [ -f Music.patch ] || { echo "Music.patch is missing. Put it next to build.sh."; return 1; }
@@ -33,8 +33,6 @@ check_patch() {
   return 1
 }
 check_patch >&2 || exit 1
-: "${UNRELEASED_API_URL:?Set UNRELEASED_API_URL to the HTTPS origin of your hosted api/app.py}"
-export UNRELEASED_API_URL
 
 # --- Retrine version ---
 repo=https://github.com/oneulddu/Retrine.git
@@ -76,18 +74,6 @@ use_release() {
   git apply ../Music.patch && git diff --check && git apply --reverse --check ../Music.patch || return 1
   grep -qs 'SGROwnSheetTakes' tweak/Sources/Redesigned/Own/OwnSheet.m && grep -qs 'SGRArriveContents' tweak/Sources/Redesigned/Kit/SGRArrive.x && grep -qs 'SGHoldStreamQuality' tweak/Sources/Shared/Lossless/LosslessQuality.x && grep -qs 'Search all settings' tweak/Sources/App/ModSettings.x || { echo "This Music.patch does not belong to this build.sh."; return 1; }
   bash scripts/check-layers.sh && python3 scripts/check-repo-rules.py || { echo "Retrine $1 with the patch fails its own checks."; return 1; }
-  python3 - <<'PYAPI' || return 1
-import os, re
-from pathlib import Path
-origin = os.environ["UNRELEASED_API_URL"].rstrip("/")
-if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?", origin):
-    raise SystemExit("UNRELEASED_API_URL must be an HTTPS origin without a path")
-p = Path("tweak/Sources/Redesigned/Own/OwnLists.m")
-s = p.read_text()
-if s.count("https://unreleased.invalid") != 1:
-    raise SystemExit("Missing Unreleased URL placeholder")
-p.write_text(s.replace("https://unreleased.invalid", origin))
-PYAPI
   tag=$1
 }
 tag=
@@ -210,7 +196,7 @@ with zipfile.ZipFile(files[0]) as z:
     libs=[n for n in names if n.endswith("/Frameworks/spotifyglass.dylib") and n.count("/")==3]
     if len(libs)!=1: raise SystemExit("Expected exactly one main uxvify library")
     binary=z.read(libs[0])
-    for marker in ("SGRUnreleasedAlbum","SGRFileProbe","SGAppleMusicLook","SGRSongWash","SGRArtistAboutSheet","SGAudioQualityChoice","SGRAccountBar","SGRLibraryCategoryRow","SGRMixHero","SGRExplorePage","SGRDiscoverCard","SGRDiscoverFeed","SGRDiscoverPlayer","SGRDiscoverLine","SGROwnCodeController","SGRDiscoverBar","SGRLandscapeShade","SGRDiscoverFluid","uxvify:dj","The logo draws itself while your music loads","SGRSoundPage","SGROwnPage","SGRBarFluidView","SGRLiveArtwork","SGROwnSongLine","SGROwnSearchPage","SGROwnMirrorPage","SGROwnRecentsPage","SGROwnUpdatesPage","SGROwnPlaylistsPage","SGROwnProfilePage","SGROwnAccountController","SGSpotifySettingsPage","SGROwnFrame","SGWelcomeController","SGROwnGallery","SGRFadeLeft","SGSpotifyEntry","spotifyglass.redesign.own","SGRSettingsField","SGRMixSearchField","Search all settings","≈160 kbps","≈320 kbps"):
+    for marker in ("SGRDeviceTracker","SGRUnreleasedAlbum","SGRFileProbe","SGAppleMusicLook","SGRSongWash","SGRArtistAboutSheet","SGAudioQualityChoice","SGRAccountBar","SGRLibraryCategoryRow","SGRMixHero","SGRExplorePage","SGRDiscoverCard","SGRDiscoverFeed","SGRDiscoverPlayer","SGRDiscoverLine","SGROwnCodeController","SGRDiscoverBar","SGRLandscapeShade","SGRDiscoverFluid","uxvify:dj","The logo draws itself while your music loads","SGRSoundPage","SGROwnPage","SGRBarFluidView","SGRLiveArtwork","SGROwnSongLine","SGROwnSearchPage","SGROwnMirrorPage","SGROwnRecentsPage","SGROwnUpdatesPage","SGROwnPlaylistsPage","SGROwnProfilePage","SGROwnAccountController","SGSpotifySettingsPage","SGROwnFrame","SGWelcomeController","SGROwnGallery","SGRFadeLeft","SGSpotifyEntry","spotifyglass.redesign.own","SGRSettingsField","SGRMixSearchField","Search all settings","≈160 kbps","≈320 kbps"):
         if not any(marker.encode(enc) in binary for enc in ("utf-8","utf-16le","utf-16be")):
             raise SystemExit("Missing compiled feature: "+marker+". Replace both Music.patch and build.sh.")
     print("Verified in the packaged app: Apple Music UI, song colours, account and artist sheets, Library page, quality picker and every uxvify setting")
