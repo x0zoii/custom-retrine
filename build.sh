@@ -2,8 +2,10 @@
 set -euo pipefail
 set +x
 
-# --- App file name ---
-export APP_NAME="uxvify-v0.2127-beta.1"
+# --- App file name, name on the Home Screen, app ID ---
+export APP_NAME="uxvify-v0.2127-beta.2"
+export DISPLAY_NAME="uxvify"
+export BUNDLE_ID="com.uxvify.client"
 
 # --- Setup ---
 root="$PWD"
@@ -129,8 +131,31 @@ install_go() {
 export GOTOOLCHAIN=local
 install_go
 
+# --- Splash screen ---
+splash() {
+  local made="$root/splash/RetrineLaunch.storyboardc"
+  rm -rf "$root/splash"
+  mkdir -p "$root/splash"
+  if xcrun ibtool --errors --warnings --output-format human-readable-text --target-device iphone --target-device ipad \
+      --minimum-deployment-target 16.1 --compile "$made" plist/RetrineLaunch.storyboard && python3 - "$made" <<'PY'
+import pathlib, struct, sys
+made = pathlib.Path(sys.argv[1])
+views = list(made.glob("*-view-*.nib"))
+data = views[0].read_bytes() if len(views) == 1 and views[0].is_file() else b""
+good = (made / "Info.plist").is_file() and b"uxvifyLaunch" in data and data.count(struct.pack("<f", 18 / 255)) == 3 and struct.pack("<f", 1.0) in data
+sys.exit(0 if good else 1)
+PY
+  then
+    rm -rf plist/RetrineLaunch.storyboardc
+    cp -R "$made" plist/RetrineLaunch.storyboardc
+    echo "Splash screen with the uxvify logo"
+  else
+    echo "The logo splash screen did not compile, so this build keeps the plain dark one"
+  fi
+}
+
 # --- Build ---
-build() { make release IPA=ipa/spotify.ipa PIXIE=1 CLOVER=1 WIREGUARD=1 NO_PLUGINS=0 PREBUILT=; }
+build() { splash; make release IPA=ipa/spotify.ipa PIXIE=1 CLOVER=1 WIREGUARD=1 NO_PLUGINS=0 PREBUILT=; }
 if ! build; then
   [ "$tag" != "$made_for" ] || { echo "Build failed" >&2; exit 1; }
   echo "Retrine $tag does not build with the patch. Building $made_for instead."
@@ -143,7 +168,7 @@ fi
 # --- Check and hand over ---
 python3 - <<'PY'
 from pathlib import Path
-import os, zipfile, shutil
+import os, plistlib, zipfile, shutil
 files=list(Path("out").glob("*.ipa"))
 if len(files)!=1: raise SystemExit("Expected one release IPA")
 with zipfile.ZipFile(files[0]) as z:
@@ -151,12 +176,15 @@ with zipfile.ZipFile(files[0]) as z:
     libs=[n for n in names if n.endswith("/Frameworks/spotifyglass.dylib") and n.count("/")==3]
     if len(libs)!=1: raise SystemExit("Expected exactly one main uxvify library")
     binary=z.read(libs[0])
-    for marker in ("SGAppleMusicLook","SGRSongWash","SGRArtistAboutSheet","SGAudioQualityChoice","SGRAccountBar","SGRLibraryCategoryRow","SGRMixHero","SGRExplorePage","SGRDiscoverCard","SGRDiscoverFeed","SGRDiscoverPlayer","SGRDiscoverLine","SGROwnCodeController","SGRDiscoverBar","SGRLandscapeShade","spotifyglass.redesign.pages.mix","SGRSoundPage","SGROwnPage","SGRBarFluidView","SGRLiveArtwork","SGROwnSongLine","SGROwnSearchPage","SGROwnMirrorPage","SGROwnRecentsPage","SGROwnUpdatesPage","SGROwnPlaylistsPage","SGROwnProfilePage","SGROwnAccountController","SGSpotifySettingsPage","SGROwnFrame","SGSpotifyEntry","spotifyglass.redesign.own","SGRSettingsField","SGRMixSearchField","spotifyglass.redesign.player.mix","Search all settings","≈160 kbps","≈320 kbps"):
+    for marker in ("SGAppleMusicLook","SGRSongWash","SGRArtistAboutSheet","SGAudioQualityChoice","SGRAccountBar","SGRLibraryCategoryRow","SGRMixHero","SGRExplorePage","SGRDiscoverCard","SGRDiscoverFeed","SGRDiscoverPlayer","SGRDiscoverLine","SGROwnCodeController","SGRDiscoverBar","SGRLandscapeShade","SGRDiscoverFluid","uxvify:dj","The logo draws itself while your music loads","SGRSoundPage","SGROwnPage","SGRBarFluidView","SGRLiveArtwork","SGROwnSongLine","SGROwnSearchPage","SGROwnMirrorPage","SGROwnRecentsPage","SGROwnUpdatesPage","SGROwnPlaylistsPage","SGROwnProfilePage","SGROwnAccountController","SGSpotifySettingsPage","SGROwnFrame","SGSpotifyEntry","spotifyglass.redesign.own","SGRSettingsField","SGRMixSearchField","Search all settings","≈160 kbps","≈320 kbps"):
         if not any(marker.encode(enc) in binary for enc in ("utf-8","utf-16le","utf-16be")):
             raise SystemExit("Missing compiled feature: "+marker+". Replace both Music.patch and build.sh.")
     print("Verified in the packaged app: Apple Music UI, song colours, account and artist sheets, Library page, quality picker and every uxvify setting")
-    for part in ("/spotifyglass.dylib","/libsgwg.dylib","/Retrine.bundle/CloverShaders/","/SpotifyGlassLiveActivity.appex/","/OpenInRetrine.appex/","/OpenInRetrineSafari.appex/","Retrine_Crimson"):
+    for part in ("/spotifyglass.dylib","/libsgwg.dylib","/Retrine.bundle/CloverShaders/","/SpotifyGlassLiveActivity.appex/","/OpenInRetrine.appex/","/OpenInRetrineSafari.appex/","/uxvify@3x.png","/uxvifyLaunch@3x.png","/SGIcon_Neon_Pink@3x.png"):
         if not any(part in n for n in names): raise SystemExit("Missing release component: "+part)
+    info=plistlib.loads(z.read(next(n for n in names if n.count("/")==2 and n.endswith(".app/Info.plist"))))
+    if info["CFBundleIdentifier"]!=os.environ["BUNDLE_ID"] or info["CFBundleDisplayName"]!=os.environ["DISPLAY_NAME"]: raise SystemExit("The app did not get its own name and ID")
+    print("Named "+info["CFBundleDisplayName"]+", ID "+info["CFBundleIdentifier"])
     if z.testzip(): raise SystemExit("Output CRC failure")
 dest=Path("../deliver")
 dest.mkdir(exist_ok=True)
