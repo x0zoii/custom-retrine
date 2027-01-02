@@ -2,6 +2,9 @@
 set -euo pipefail
 set +x
 
+# --- App file name ---
+export APP_NAME="uxvify-v0.2127-beta.1"
+
 # --- Setup ---
 root="$PWD"
 : "${IPA_URL:?Add IPA_URL as a secret in the retrine group}"
@@ -140,7 +143,7 @@ fi
 # --- Check and hand over ---
 python3 - <<'PY'
 from pathlib import Path
-import zipfile, shutil
+import os, zipfile, shutil
 files=list(Path("out").glob("*.ipa"))
 if len(files)!=1: raise SystemExit("Expected one release IPA")
 with zipfile.ZipFile(files[0]) as z:
@@ -157,5 +160,5 @@ with zipfile.ZipFile(files[0]) as z:
     if z.testzip(): raise SystemExit("Output CRC failure")
 dest=Path("../deliver")
 dest.mkdir(exist_ok=True)
-shutil.copyfile(files[0],dest/("AppleMusicUI-"+files[0].name))
+shutil.copyfile(files[0],dest/(os.environ["APP_NAME"]+".ipa"))
 PY
