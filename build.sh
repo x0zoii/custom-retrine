@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 set +x
+
+# --- Setup ---
 root="$PWD"
 : "${IPA_URL:?Add IPA_URL as a secret in the retrine group}"
 case "$IPA_URL" in https://*) ;; *) echo "A private HTTPS download link is required"; exit 1;; esac
-# Keep the link out of child process environments during checkout and compilation.
 link="$IPA_URL"
 unset IPA_URL PREBUILT GOROOT
-# Builds on Retrine's newest beta. Music.patch was made for the beta named here; where a newer one has changed the same
-# code, or does not compile with the patch, the build goes back to this one. RETRINE_TAG picks a beta by hand.
+
+# --- Retrine version ---
 repo=https://github.com/oneulddu/Retrine.git
 made_for=v1.0.5-beta.10
 made_for_commit=2d70506077bec5b2360d8cdeea61d722cbd9f11e
@@ -28,7 +29,6 @@ fetch_rev() {
   git -C "$1" checkout -q --detach FETCH_HEAD
   test "$(git -C "$1" rev-parse HEAD)" = "$3"
 }
-# Checks out a release with the patch on it, or says why not.
 use_release() {
   local try
   for try in 1 2 3; do
@@ -63,10 +63,14 @@ if ! use_release "$wanted"; then
   use_release "$made_for" || { echo "Run the build again later, or upload the Music.patch that belongs to this build.sh." >&2; exit 1; }
 fi
 echo "Building on Retrine $tag"
+
+# --- Xcode check ---
 xcodebuild -version
 sdk=$(xcrun --sdk iphoneos --show-sdk-version)
 python3 -c 'import sys; sys.exit(0 if tuple(map(int,sys.argv[1].split(".")[:2])) >= (26,5) else "Select Xcode with iOS SDK 26.5 or later")' "$sdk"
 test "$(uname -m)" = arm64
+
+# --- Spotify app ---
 mkdir -p ipa
 trap 'rm -f "$root/src/ipa/spotify.ipa"' EXIT
 IPA_URL="$link" python3 -B scripts/download-ipa.py
@@ -78,6 +82,8 @@ with zipfile.ZipFile("ipa/spotify.ipa") as z:
     if any(n.endswith("/spotifyglass.dylib") or "/Retrine.bundle/" in n for n in z.namelist()):
         raise SystemExit("This is already a Retrine package. Supply a clean Spotify base.")
 PY
+
+# --- Build tools ---
 export THEOS="$root/theos"
 fetch_rev "$THEOS" https://github.com/theos/theos.git 8167f59de02fd32cf45b16bfcb1330dfa5c9974c
 git -C "$THEOS" submodule update --init --recursive
@@ -88,6 +94,8 @@ python3 -m venv "$root/tools"
 source "$root/tools/bin/activate"
 python3 -m pip install pillow git+https://github.com/asdfzxcvbn/pyzule-rw.git@740d3716dcd98c20c000f12cdb88f1f0b2a533a4
 export PATH="$root/bin:$HOME/.cargo/bin:$PATH"
+
+# --- Rust ---
 if ! command -v rustup >/dev/null; then
   curl -fsSL --proto '=https' https://sh.rustup.rs -o "$root/rust-init.sh"
   sh "$root/rust-init.sh" -y --profile minimal --default-toolchain stable --no-modify-path
@@ -97,6 +105,8 @@ export RUSTUP_TOOLCHAIN=stable
 rustup target add aarch64-apple-ios
 rustc --version
 cargo --version
+
+# --- Go ---
 install_go() {
   local gov file sha
   gov=$(awk '$1=="go"{print $2;exit}' WireGuard/go.mod)
@@ -115,6 +125,8 @@ install_go() {
 }
 export GOTOOLCHAIN=local
 install_go
+
+# --- Build ---
 build() { make release IPA=ipa/spotify.ipa PIXIE=1 CLOVER=1 WIREGUARD=1 NO_PLUGINS=0 PREBUILT=; }
 if ! build; then
   [ "$tag" != "$made_for" ] || { echo "Build failed" >&2; exit 1; }
@@ -124,6 +136,8 @@ if ! build; then
   install_go
   build || { echo "Build failed" >&2; exit 1; }
 fi
+
+# --- Check and hand over ---
 python3 - <<'PY'
 from pathlib import Path
 import zipfile, shutil
@@ -134,7 +148,7 @@ with zipfile.ZipFile(files[0]) as z:
     libs=[n for n in names if n.endswith("/Frameworks/spotifyglass.dylib") and n.count("/")==3]
     if len(libs)!=1: raise SystemExit("Expected exactly one main uxvify library")
     binary=z.read(libs[0])
-    for marker in ("SGAppleMusicLook","SGRSongWash","SGRArtistAboutSheet","SGAudioQualityChoice","SGRAccountBar","SGRLibraryCategoryRow","SGRMixHero","SGRExplorePage","SGRDiscoverCard","SGRDiscoverFeed","SGRDiscoverPlayer","SGRDiscoverLine","spotifyglass.redesign.pages.mix","SGRSoundPage","SGROwnPage","SGRBarFluidView","SGRLiveArtwork","SGROwnSongLine","SGROwnSearchPage","SGROwnMirrorPage","SGROwnRecentsPage","SGROwnUpdatesPage","SGROwnPlaylistsPage","SGROwnProfilePage","SGROwnAccountController","SGSpotifySettingsPage","SGROwnFrame","SGSpotifyEntry","spotifyglass.redesign.own","SGRSettingsField","SGRMixSearchField","spotifyglass.redesign.player.mix","Search all settings","≈160 kbps","≈320 kbps"):
+    for marker in ("SGAppleMusicLook","SGRSongWash","SGRArtistAboutSheet","SGAudioQualityChoice","SGRAccountBar","SGRLibraryCategoryRow","SGRMixHero","SGRExplorePage","SGRDiscoverCard","SGRDiscoverFeed","SGRDiscoverPlayer","SGRDiscoverLine","SGROwnCodeController","spotifyglass.redesign.pages.mix","SGRSoundPage","SGROwnPage","SGRBarFluidView","SGRLiveArtwork","SGROwnSongLine","SGROwnSearchPage","SGROwnMirrorPage","SGROwnRecentsPage","SGROwnUpdatesPage","SGROwnPlaylistsPage","SGROwnProfilePage","SGROwnAccountController","SGSpotifySettingsPage","SGROwnFrame","SGSpotifyEntry","spotifyglass.redesign.own","SGRSettingsField","SGRMixSearchField","spotifyglass.redesign.player.mix","Search all settings","≈160 kbps","≈320 kbps"):
         if not any(marker.encode(enc) in binary for enc in ("utf-8","utf-16le","utf-16be")):
             raise SystemExit("Missing compiled feature: "+marker+". Replace both Music.patch and build.sh.")
     print("Verified in the packaged app: Apple Music UI, song colours, account and artist sheets, Library page, quality picker and every uxvify setting")
