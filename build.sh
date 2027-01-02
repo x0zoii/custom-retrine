@@ -14,6 +14,26 @@ case "$IPA_URL" in https://*) ;; *) echo "A private HTTPS download link is requi
 link="$IPA_URL"
 unset IPA_URL PREBUILT GOROOT
 
+# --- Music.patch ---
+patch_size=3073353
+patch_sum=c1c38c52f31e4c6a968148f77127de2384263bce530be1d1008ec0f9ac6190ea
+patch_is_right() { [ "$( (shasum -a 256 Music.patch 2>/dev/null || sha256sum Music.patch) | cut -d' ' -f1)" = "$patch_sum" ]; }
+check_patch() {
+  [ -f Music.patch ] || { echo "Music.patch is missing. Put it next to build.sh."; return 1; }
+  patch_is_right && { echo "Music.patch is complete"; return 0; }
+  local size; size=$(wc -c < Music.patch | tr -d ' ')
+  LC_ALL=C tr -d '\r' < Music.patch > Music.clean && mv Music.clean Music.patch
+  patch_is_right && { echo "Music.patch is complete (line endings repaired)"; return 0; }
+  echo "Music.patch is not the one that belongs to this build.sh."
+  echo "It has $size bytes and should have $patch_size."
+  if [ "$size" -eq 0 ]; then echo "The uploaded file is empty. Upload it again."
+  elif [ "$(head -c 20 Music.patch)" != "====================" ]; then echo "The uploaded file is not a Music.patch. Upload the right file."
+  elif ! LC_ALL=C grep -aq '^BUILD AND CHECKS' Music.patch; then echo "The upload was cut off. Upload the file itself, do not paste its text."
+  else echo "It is from another version, was cut off, or was changed by the upload. Upload Music.patch and build.sh from the same message."; fi
+  return 1
+}
+check_patch >&2 || exit 1
+
 # --- Retrine version ---
 repo=https://github.com/oneulddu/Retrine.git
 made_for=v1.0.5-beta.10
@@ -50,7 +70,7 @@ use_release() {
   if [ "$(tr -d '[:space:]' < version.txt)" != "${1#v}" ]; then
     echo "Release version disagrees with $1."; return 1
   fi
-  git apply --check ../Music.patch 2>/dev/null || { echo "Music.patch does not fit Retrine $1."; return 1; }
+  git apply --check ../Music.patch 2>../patch.log || { echo "Music.patch does not fit Retrine $1."; grep '^error' ../patch.log | head -5; return 1; }
   git apply ../Music.patch && git diff --check && git apply --reverse --check ../Music.patch || return 1
   grep -qs 'SGROwnSheetTakes' tweak/Sources/Redesigned/Own/OwnSheet.m && grep -qs 'SGRArriveContents' tweak/Sources/Redesigned/Kit/SGRArrive.x && grep -qs 'SGHoldStreamQuality' tweak/Sources/Shared/Lossless/LosslessQuality.x && grep -qs 'Search all settings' tweak/Sources/App/ModSettings.x || { echo "This Music.patch does not belong to this build.sh."; return 1; }
   bash scripts/check-layers.sh && python3 scripts/check-repo-rules.py || { echo "Retrine $1 with the patch fails its own checks."; return 1; }
