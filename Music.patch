@@ -767,10 +767,10 @@ index 2e461324..bb9e137c 100644
 -"CFBundleDisplayName" = "在 Retrine 中打开";
 +"CFBundleDisplayName" = "在 uxvify 中打开";
 diff --git a/scripts/strings-allow.txt b/scripts/strings-allow.txt
-index 9ec33258..5fcd1146 100644
+index 9ec33258..b22b339a 100644
 --- a/scripts/strings-allow.txt
 +++ b/scripts/strings-allow.txt
-@@ -10,4 +10,61 @@ App/About/Licenses.m	spoti.pw
+@@ -10,4 +10,60 @@ App/About/Licenses.m	spoti.pw
  WDL
  EeveeSpotify
  AutoEq
@@ -791,7 +791,6 @@ index 9ec33258..5fcd1146 100644
 +App/ModSettings.x	Discover tab
 +App/ModSettings.x	Swipe through song previews with their lyrics, between Home and Library.
 +Redesigned/Discover/DiscoverCard.m	No lyrics for this song
-+Redesigned/Discover/DiscoverCard.m	Follow
 +Redesigned/Discover/DiscoverPage.m	Discover
 +Redesigned/Discover/DiscoverPage.m	Spotify did not answer.
 +Redesigned/Discover/DiscoverPage.m	Auto-scroll
@@ -4887,11 +4886,11 @@ index 03aff69c..8f2e4bf8 100644
          }
 diff --git a/tweak/Sources/Redesigned/Discover/DiscoverCard.h b/tweak/Sources/Redesigned/Discover/DiscoverCard.h
 new file mode 100644
-index 00000000..aaa2f87f
+index 00000000..906ab6c1
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Discover/DiscoverCard.h
-@@ -0,0 +1,32 @@
-+// One song of the Discover page, as large as the screen: its cover from edge to edge, its words as they are sung, who it is
+@@ -0,0 +1,35 @@
++// One song of the Discover page, as large as the screen: its cover, the line that is sung, who it is
 +// by, and what can be done with it down the trailing side. The page (DiscoverPage.m) says what plays.
 +// Threading: main thread only.
 +#import "Redesigned/Own/OwnParts.h"
@@ -4911,8 +4910,11 @@ index 00000000..aaa2f87f
 +@property (nonatomic, readonly) UIView *words;
 +// The screen's top and the bars' top, for everything but the cover.
 +@property (nonatomic) CGFloat top, foot;
-+// It is the one that is looked at: what it holds comes in, and its cover moves.
++// It is the one that is looked at: its cover moves where there is a moving one.
 +@property (nonatomic) BOOL current;
++// What it holds comes in, one after the other: for the first one of the page.
++- (void)arrive;
++@property (nonatomic, readonly) BOOL menuUp;
 +// How far it is off its place, in screens: -1 to 1.
 +- (void)awayBy:(CGFloat)far;
 +- (void)showLoading:(BOOL)loading;
@@ -4920,15 +4922,15 @@ index 00000000..aaa2f87f
 +- (void)showWhole:(BOOL)whole;
 +- (void)showShare:(double)share;
 +- (void)showNoWords:(BOOL)none;
-+// Reads its cover, its artist's picture and whether it is liked.
++// Reads its cover and whether it is liked.
 +- (void)load;
 +@end
 diff --git a/tweak/Sources/Redesigned/Discover/DiscoverCard.m b/tweak/Sources/Redesigned/Discover/DiscoverCard.m
 new file mode 100644
-index 00000000..e70c4786
+index 00000000..9b351d2f
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Discover/DiscoverCard.m
-@@ -0,0 +1,575 @@
+@@ -0,0 +1,510 @@
 +#import "DiscoverCard.h"
 +#import "DiscoverFeed.h"
 +#import "Core/SGCore.h"
@@ -4946,7 +4948,7 @@ index 00000000..e70c4786
 +#import "Shared/ArtistProfile/SGArtistFollow.h"
 +#import "Shared/HeadGestures/HeadGestures.h"
 +
-+static const CGFloat kRail = 52, kRailStep = 62, kRailEnd = 12, kFace = 46, kInfo = 92, kBar = 3;
++static const CGFloat kRail = 52, kRailStep = 62, kRailEnd = 12, kInfo = 92, kBar = 3, kCover = 320;
 +
 +// Drawn, not filled: a fill can be taken for one of Spotify's grounds and cleared (SGRPaintGround).
 +static UIImage *pixel(UIColor *color) {
@@ -4970,6 +4972,7 @@ index 00000000..e70c4786
 +
 +// A symbol with a word under it, on nothing.
 +@interface SGRDiscoverButton : UIButton
++@property (nonatomic, readonly) BOOL menuUp;
 +- (instancetype)initWithSymbol:(NSString *)symbol word:(NSString *)word;
 +- (void)turnTo:(NSString *)symbol word:(NSString *)word color:(UIColor *)color;
 +@end
@@ -4982,7 +4985,6 @@ index 00000000..e70c4786
 +    if (!(self = [super initWithFrame:CGRectZero])) return nil;
 +    _sign = [UIImageView new];
 +    _sign.contentMode = UIViewContentModeCenter;
-+    shade(_sign.layer);
 +    [self addSubview:_sign];
 +    _word = [UILabel new];
 +    _word.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
@@ -4990,10 +4992,19 @@ index 00000000..e70c4786
 +    _word.textColor = SGROwnInk(0.92);
 +    _word.adjustsFontSizeToFitWidth = YES;
 +    _word.minimumScaleFactor = 0.7;
-+    shade(_word.layer);
 +    [self addSubview:_word];
 +    [self turnTo:symbol word:word color:SGROwnInk(1)];
 +    return self;
++}
++- (void)contextMenuInteraction:(UIContextMenuInteraction *)interaction willDisplayMenuForConfiguration:(UIContextMenuConfiguration *)configuration
++                      animator:(id<UIContextMenuInteractionAnimating>)animator {
++    [super contextMenuInteraction:interaction willDisplayMenuForConfiguration:configuration animator:animator];
++    _menuUp = YES;
++}
++- (void)contextMenuInteraction:(UIContextMenuInteraction *)interaction willEndForConfiguration:(UIContextMenuConfiguration *)configuration
++                      animator:(id<UIContextMenuInteractionAnimating>)animator {
++    [super contextMenuInteraction:interaction willEndForConfiguration:configuration animator:animator];
++    _menuUp = NO;
 +}
 +- (void)turnTo:(NSString *)symbol word:(NSString *)word color:(UIColor *)color {
 +    _word.text = word;
@@ -5034,20 +5045,19 @@ index 00000000..e70c4786
 +
 +@implementation SGRDiscoverCard {
 +    UIImageView *_ground;
-+    UIView *_well;
-+    CAGradientLayer *_fade, *_shade;
++    UIView *_well;                     // the cover's place, with its shadow
++    CAGradientLayer *_shade;
 +    SGRExplorePicture *_picture;
 +    SGRArtistMotionView *_motion;
 +    UIView *_over;                     // all but the cover
 +    UILabel *_none, *_why, *_title;
 +    UIImageView *_whySign;
-+    SGRDiscoverPlain *_by, *_whole, *_face;
-+    SGRExplorePicture *_facePicture;
-+    UIImageView *_follow;
-+    SGRDiscoverButton *_like, *_save, *_share, *_more;
++    SGRDiscoverPlain *_by, *_whole;
++    SGRDiscoverButton *_like, *_save, *_more;
 +    UIView *_line, *_done;
 +    UIImageView *_pause;
-+    BOOL _liked, _follows, _loaded, _moves, _loading, _wholeShown;
++    BOOL _liked, _loaded, _moves, _loading, _wholeShown, _pausedShown;
++    CGFloat _far;
 +    double _shareShown;
 +}
 +
@@ -5057,25 +5067,22 @@ index 00000000..e70c4786
 +    self.clipsToBounds = YES;
 +    _ground = [UIImageView new];
 +    [self addSubview:_ground];
-+    _well = [UIView new];
-+    _well.clipsToBounds = YES;
-+    _well.userInteractionEnabled = NO;
-+    [self addSubview:_well];
-+    _picture = [[SGRExplorePicture alloc] initWithSide:430 radius:0];
-+    _picture.backgroundColor = UIColor.clearColor;
-+    [_well addSubview:_picture];
-+    _fade = [CAGradientLayer layer];
-+    NSMutableArray *colors = [NSMutableArray array];
-+    for (NSNumber *alpha in @[@1, @1, @0.88, @0.62, @0.34, @0.12, @0]) [colors addObject:(id)[UIColor colorWithWhite:1 alpha:alpha.doubleValue].CGColor];
-+    _fade.colors = colors;
-+    _fade.locations = @[@0, @0.46, @0.6, @0.72, @0.84, @0.94, @1];
-+    _well.layer.mask = _fade;
++    _ground.opaque = YES;
 +    _shade = [CAGradientLayer layer];
-+    _shade.colors = @[(id)[UIColor colorWithWhite:0 alpha:0].CGColor, (id)[UIColor colorWithWhite:0 alpha:0.34].CGColor, (id)[UIColor colorWithWhite:0 alpha:0.2].CGColor];
-+    _shade.locations = @[@0, @0.4, @1];
++    _shade.colors = @[(id)[UIColor colorWithWhite:0 alpha:0].CGColor, (id)[UIColor colorWithWhite:0 alpha:0.3].CGColor];
 +    [self.layer addSublayer:_shade];
++    _well = [UIView new];
++    _well.userInteractionEnabled = NO;
++    _well.layer.shadowColor = UIColor.blackColor.CGColor;
++    _well.layer.shadowOpacity = 0.35;
++    _well.layer.shadowRadius = 20;
++    _well.layer.shadowOffset = CGSizeMake(0, 10);
++    [self addSubview:_well];
++    _picture = [[SGRExplorePicture alloc] initWithSide:kCover radius:16];
++    [_well addSubview:_picture];
 +
 +    _over = [UIView new];
++    _over.layer.allowsGroupOpacity = NO;   // it thins out with every frame of a swipe
 +    [self addSubview:_over];
 +    _words = [UIView new];
 +    _words.userInteractionEnabled = NO;
@@ -5108,7 +5115,6 @@ index 00000000..e70c4786
 +    UILabel *label = [UILabel new];
 +    label.font = font;
 +    label.textColor = SGROwnInk(alpha);
-+    shade(label.layer);
 +    [_over addSubview:label];
 +    return label;
 +}
@@ -5164,22 +5170,10 @@ index 00000000..e70c4786
 +    _whole.backgroundColor = SGROwnInk(_wholeShown ? 0.2 : 1);
 +    _whole.accessibilityLabel = _wholeShown ? @"Playing" : @"Full song";
 +}
++- (BOOL)menuUp { return _more.menuUp; }
 +- (void)makeSide {
 +    __weak SGRDiscoverCard *weakSelf = self;
 +    NSString *uri = _song[SGRExploreURI];
-+    _face = [SGRDiscoverPlain buttonWithType:UIButtonTypeCustom];
-+    _face.accessibilityLabel = @"Follow";
-+    _facePicture = [[SGRExplorePicture alloc] initWithSide:kFace radius:kFace / 2];
-+    _facePicture.layer.cornerCurve = kCACornerCurveCircular;
-+    _facePicture.layer.borderWidth = 1.5;
-+    _facePicture.layer.borderColor = SGROwnInk(0.95).CGColor;
-+    [_face addSubview:_facePicture];
-+    _follow = [UIImageView new];
-+    _follow.tintColor = SGROwnInk(1);
-+    _follow.contentMode = UIViewContentModeCenter;
-+    [_face addSubview:_follow];
-+    [self showFollow:NO];
-+    [_face addAction:[UIAction actionWithHandler:^(UIAction *action) { [weakSelf facePressed]; }] forControlEvents:UIControlEventTouchUpInside];
 +    _like = [[SGRDiscoverButton alloc] initWithSymbol:@"heart" word:@"Like"];
 +    [_like addAction:[UIAction actionWithHandler:^(UIAction *action) { [weakSelf likePressed]; }] forControlEvents:UIControlEventTouchUpInside];
 +    _save = [[SGRDiscoverButton alloc] initWithSymbol:@"plus" word:@"Add"];
@@ -5187,12 +5181,9 @@ index 00000000..e70c4786
 +        SGRPlayHaptic(SGRHapticSelection);
 +        SGROwnOpen([@"spotify:add-to-playlist?entities=" stringByAppendingString:uri]);
 +    }] forControlEvents:UIControlEventTouchUpInside];
-+    _share = [[SGRDiscoverButton alloc] initWithSymbol:@"square.and.arrow.up" word:@"Share"];
-+    __weak UIView *weakShare = _share;
-+    [_share addAction:[UIAction actionWithHandler:^(UIAction *action) { SGROwnShare(uri, weakShare); }] forControlEvents:UIControlEventTouchUpInside];
 +    _more = [[SGRDiscoverButton alloc] initWithSymbol:@"ellipsis" word:@"More"];
 +    _more.showsMenuAsPrimaryAction = YES;
-+    for (UIView *each in @[_face, _like, _save, _share, _more]) [_over addSubview:each];
++    for (UIView *each in @[_like, _save, _more]) [_over addSubview:each];
 +}
 +- (void)setMenu:(UIMenu *(^)(UIView *))menu {
 +    _menu = [menu copy];
@@ -5215,16 +5206,7 @@ index 00000000..e70c4786
 +    _picture.shown = ^(UIImage *cover) { [weakSelf readColor:cover]; };
 +    _picture.address = _song[SGRExploreCover];
 +    [_picture load];
-+    NSString *artist = _song[SGRExploreArtist], *uri = _song[SGRExploreURI];
-+    if (artist) SGROwnFill(@[artist], ^{
-+        SGRDiscoverCard *me = weakSelf;
-+        if (!me) return;
-+        me->_facePicture.address = SGROwnKnown(artist)[SGRExploreCover];
-+        [me->_facePicture load];
-+    });
-+    else _face.hidden = YES;
-+    [self readLiked:uri];
-+    [self readFollow:artist];
++    [self readLiked:_song[SGRExploreURI]];
 +}
 +- (void)readLiked:(NSString *)uri {
 +    __weak SGRDiscoverCard *weakSelf = self;
@@ -5233,24 +5215,8 @@ index 00000000..e70c4786
 +    _liked = liked;
 +    [self showLike];
 +}
-+- (void)readFollow:(NSString *)artist {
-+    if (!artist) return;
-+    __weak SGRDiscoverCard *weakSelf = self;
-+    BOOL follows = NO;
-+    if (!SGArtistFollowing(_face, artist, &follows, ^{ [weakSelf readFollow:artist]; }) || follows == _follows) return;
-+    [self showFollow:follows];
-+}
 +- (void)showLike {
 +    [_like turnTo:_liked ? @"heart.fill" : @"heart" word:_liked ? @"Liked" : @"Like" color:_liked ? SGRNonTokenRGB(1, 0.27, 0.38) : SGROwnInk(1)];
-+}
-+- (void)showFollow:(BOOL)follows {
-+    BOOL changed = _follows != follows;
-+    _follows = follows;
-+    UIImageSymbolConfiguration *look = [UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightBold];
-+    look = [look configurationByApplyingConfiguration:[UIImageSymbolConfiguration configurationWithPaletteColors:@[SGRNonTokenRGB(0.04, 0.04, 0.05), SGROwnInk(1)]]];
-+    _follow.image = [UIImage systemImageNamed:follows ? @"checkmark.circle.fill" : @"plus.circle.fill" withConfiguration:look];
-+    _face.accessibilityLabel = follows ? @"Following" : @"Follow";
-+    if (changed && self.window && !SGRReduceMotion()) SGRSpringLayer(_follow.layer, @"transform.scale", 0.3, 1, 0, @"uxvify.turn");
 +}
 +- (void)readColor:(UIImage *)cover {
 +    __weak SGRDiscoverCard *weakSelf = self;
@@ -5284,14 +5250,17 @@ index 00000000..e70c4786
 +    breath.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
 +    [_line.layer addAnimation:breath forKey:@"uxvify.wait"];
 +}
++// The cover stands back while the song does, as the player's.
 +- (void)showPaused:(BOOL)paused {
 +    CGFloat alpha = paused ? 1 : 0;
-+    if (_pause.alpha == alpha) return;
++    if (_pausedShown == paused) return;
++    _pausedShown = paused;
 +    BOOL still = SGRReduceMotion();
 +    if (paused && !still) _pause.transform = CGAffineTransformMakeScale(1.7, 1.7);
 +    [UIView animateWithDuration:still ? 0.15 : 0.32 delay:0 usingSpringWithDamping:0.68 initialSpringVelocity:0
 +                        options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:^{
 +        self->_pause.alpha = alpha;
++        [self placeCover];
 +        self->_pause.transform = paused || still ? CGAffineTransformIdentity : CGAffineTransformMakeScale(0.6, 0.6);
 +    } completion:nil];
 +}
@@ -5316,29 +5285,21 @@ index 00000000..e70c4786
 +- (void)setCurrent:(BOOL)current {
 +    if (_current == current) return;
 +    _current = current;
-+    [_picture.layer removeAnimationForKey:@"uxvify.drift"];
++    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(move) object:nil];
 +    if (!current) {
 +        [_motion showFile:nil];
 +        _moves = NO;
 +        [self showLoading:NO];
++        [self showPaused:NO];
 +        return;
 +    }
-+    SGRArrive(@[_whySign, _why, _title, _by, _whole], 22, 0.04);
-+    SGRArriveAcross(@[_face, _like, _save, _share, _more], fromRight(self) ? -40 : 40, 0.045);
-+    [self drift];
-+    [self performSelector:@selector(move) withObject:nil afterDelay:0.7];
++    // Once it has been there for a moment, and not for one that is only swiped past.
++    [self performSelector:@selector(move) withObject:nil afterDelay:0.9];
 +}
-+// A cover that stands still comes nearer and goes back, slowly.
-+- (void)drift {
-+    if (!_current || SGRReduceMotion() || NSProcessInfo.processInfo.lowPowerModeEnabled) return;
-+    CABasicAnimation *drift = [CABasicAnimation animationWithKeyPath:@"transform.scale"];
-+    drift.fromValue = @1;
-+    drift.toValue = @1.1;
-+    drift.duration = 13;
-+    drift.autoreverses = YES;
-+    drift.repeatCount = HUGE_VALF;
-+    drift.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-+    [_picture.layer addAnimation:drift forKey:@"uxvify.drift"];
++- (void)arrive {
++    if (!SGRReduceMotion()) SGRSpringLayer(_well.layer, @"transform.scale", 0.86, 1, 0, @"uxvify.arrive");
++    SGRArrive(@[_whySign, _why, _title, _by, _whole], 22, 0.04);
++    SGRArriveAcross(@[_like, _save, _more], fromRight(self) ? -40 : 40, 0.045);
 +}
 +// The album's moving cover in its place, where there is one.
 +- (void)move {
@@ -5353,7 +5314,6 @@ index 00000000..e70c4786
 +        SGMotionPageAlbumCover(record[SGRExploreBy], record[SGRExploreTitle], album, YES, MIN(1290, UIScreen.mainScreen.nativeBounds.size.width), ^(NSURL *file, BOOL identified) {
 +            SGRDiscoverCard *me = weakSelf;
 +            if (!file || !me.current) return;
-+            [me->_picture.layer removeAnimationForKey:@"uxvify.drift"];
 +            if (!me->_motion) {
 +                me->_motion = [[SGRArtistMotionView alloc] initWithFrame:me->_picture.bounds];
 +                [me->_picture addSubview:me->_motion];
@@ -5361,11 +5321,6 @@ index 00000000..e70c4786
 +            [me->_motion showFile:file];
 +        });
 +    });
-+}
-+- (void)didMoveToWindow {
-+    [super didMoveToWindow];
-+    // Out of a window its animations end.
-+    if (self.window && _current && !_motion) [self drift];
 +}
 +
 +#pragma mark what it answers
@@ -5396,22 +5351,6 @@ index 00000000..e70c4786
 +    [self showLike];
 +    SGROwnLibrarySoon();
 +}
-+- (void)facePressed {
-+    NSURL *url = [NSURL URLWithString:_song[SGRExploreArtist] ?: @""];
-+    if (!url) return;
-+    // Who is followed already is gone to.
-+    if (_follows) {
-+        if (self.asked) self.asked(SGRDiscoverAskArtist);
-+        return;
-+    }
-+    SGRPlayHaptic(SGRHapticImpact);
-+    if (!SGAddLikedTracks(@[url], ^(BOOL added) {})) {
-+        SGROwnFailed();
-+        return;
-+    }
-+    [self showFollow:YES];
-+    SGROwnLibrarySoon();
-+}
 +// A heart where it was tapped, that grows, leans and goes up.
 +- (void)burstAt:(CGPoint)place {
 +    UIImageView *heart = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"heart.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:88 weight:UIImageSymbolWeightBold]]];
@@ -5437,16 +5376,17 @@ index 00000000..e70c4786
 +
 +#pragma mark where everything is
 +
-+// The cover goes slower than the page as it leaves and settles out of a larger one as it comes; what is over it thins out
-+// and stands back.
++// Moved by transforms alone, and nothing of it is drawn anew: what is asked for here is asked for with every frame of a swipe.
 +- (void)awayBy:(CGFloat)far {
-+    CGFloat off = MIN(1, fabs(far));
-+    BOOL still = SGRReduceMotion();
-+    _over.alpha = 1 - MIN(1, off * 1.5);
-+    _over.transform = still ? CGAffineTransformIdentity : CGAffineTransformMakeScale(1 - off * 0.07, 1 - off * 0.07);
-+    CGAffineTransform place = CGAffineTransformIdentity;
-+    if (!still) place = far > 0 ? CGAffineTransformMakeTranslation(0, round(off * _well.bounds.size.height * 0.35)) : CGAffineTransformMakeScale(1 + off * 0.16, 1 + off * 0.16);
-+    if (!CGAffineTransformEqualToTransform(_picture.transform, place)) _picture.transform = place;
++    far = MAX(-1, MIN(1, far));
++    if (_far == far) return;
++    _far = far;
++    _over.alpha = 1 - MIN(1, fabs(far) * 1.3);
++    [self placeCover];
++}
++- (void)placeCover {
++    CGFloat size = _pausedShown ? 0.9 : 1, off = fabs(_far);
++    _well.transform = CGAffineTransformMakeScale(SGRReduceMotion() ? 1 : size * (1 - 0.14 * off), SGRReduceMotion() ? 1 : size * (1 - 0.14 * off));
 +}
 +- (void)setTop:(CGFloat)top {
 +    if (_top == top) return;
@@ -5466,16 +5406,16 @@ index 00000000..e70c4786
 +    BOOL right = fromRight(self);
 +    CGRect (^at)(CGFloat, CGFloat, CGFloat, CGFloat) = ^(CGFloat x, CGFloat y, CGFloat w, CGFloat h) { return CGRectMake(right ? wide - x - w : x, y, w, h); };
 +    _ground.frame = self.bounds;
-+    CGFloat cover = MIN(round(wide * 1.2), round(foot * 0.68));
-+    _well.frame = CGRectMake(0, 0, wide, cover);
-+    SGRPut(_picture, _well.bounds);
-+    if (_motion) _motion.frame = _picture.bounds;
 +    SGRPut(_over, self.bounds);
-+
-+    CGFloat info = foot - kInfo, side = wide - kRailEnd - kRail, room = side - margin - 12;
-+    CGFloat words = MAX(_top + 130, round(foot * 0.42));
-+    _words.frame = at(margin, words, room, MAX(0, info - 8 - words));
-+    _none.frame = at(margin, words + 60, room, 24);
++    // From the lists at the top down to what is said of the song: the cover, and under it the words.
++    CGFloat info = foot - kInfo, side = wide - kRailEnd - kRail, room = side - margin - 12, from = _top + 104;
++    CGFloat cover = MIN(kCover, MIN(wide - 64, round((info - from) * 0.61)));
++    SGRPut(_well, CGRectMake(round((wide - cover) / 2), from, cover, cover));
++    _picture.frame = _well.bounds;
++    if (_motion) _motion.frame = _picture.bounds;
++    CGFloat words = from + cover + 18;
++    _words.frame = at(margin, words, room, MAX(0, info - 14 - words));
++    _none.frame = at(margin, round(CGRectGetMidY(_words.frame) - 12), room, 24);
 +    _whySign.frame = at(margin, info, 16, 16);
 +    _why.frame = at(margin + 20, info, room - 20, 16);
 +    _title.frame = at(margin, info + 19, room, 30);
@@ -5487,20 +5427,17 @@ index 00000000..e70c4786
 +    [self showShare:_shareShown];
 +
 +    CGFloat y = foot - 22;
-+    for (UIView *each in @[_more, _share, _save, _like]) {
++    for (UIView *each in @[_more, _save, _like]) {
 +        y -= kRailStep;
 +        SGRPut(each, at(side, y, kRail, 52));
 +    }
-+    SGRPut(_face, at(side + (kRail - kFace) / 2, y - 14 - kFace - 10, kFace, kFace + 10));
-+    _facePicture.frame = CGRectMake(0, 0, kFace, kFace);
-+    _follow.frame = CGRectMake((kFace - 24) / 2, kFace - 13, 24, 24);
 +    _pause.bounds = CGRectMake(0, 0, 120, 120);
-+    _pause.center = CGPointMake(wide / 2, round(foot * 0.36));
++    _pause.center = CGPointMake(wide / 2, from + cover / 2);
 +
 +    [CATransaction begin];
 +    [CATransaction setDisableActions:YES];
-+    _fade.frame = _well.bounds;
-+    _shade.frame = CGRectMake(0, words - 60, wide, tall - words + 60);
++    _shade.frame = CGRectMake(0, words, wide, tall - words);
++    _well.layer.shadowPath = [UIBezierPath bezierPathWithRoundedRect:_well.bounds cornerRadius:16].CGPath;
 +    [CATransaction commit];
 +}
 +@end
@@ -5536,7 +5473,7 @@ index 00000000..a399ec69
 +@end
 diff --git a/tweak/Sources/Redesigned/Discover/DiscoverFeed.m b/tweak/Sources/Redesigned/Discover/DiscoverFeed.m
 new file mode 100644
-index 00000000..7181c842
+index 00000000..6d274c67
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Discover/DiscoverFeed.m
 @@ -0,0 +1,324 @@
@@ -5576,7 +5513,7 @@ index 00000000..7181c842
 +}
 +static void store(NSMutableOrderedSet<NSString *> *all, NSString *key, NSUInteger most) {
 +    if (all.count > most) [all removeObjectsInRange:NSMakeRange(0, all.count - most)];
-+    [NSUserDefaults.standardUserDefaults setObject:all.array forKey:key];
++    SGPrefsWriteUnmemoized(^{ [NSUserDefaults.standardUserDefaults setObject:all.array forKey:key]; });
 +}
 +static NSArray *some(NSArray *all, NSUInteger most) {
 +    NSMutableArray *rest = [all mutableCopy] ?: [NSMutableArray array], *picked = [NSMutableArray array];
@@ -5864,18 +5801,153 @@ index 00000000..7181c842
 +    if (_songs.count < kAhead) [self fill:kLots];
 +}
 +@end
+diff --git a/tweak/Sources/Redesigned/Discover/DiscoverLine.h b/tweak/Sources/Redesigned/Discover/DiscoverLine.h
+new file mode 100644
+index 00000000..8b25685d
+--- /dev/null
++++ b/tweak/Sources/Redesigned/Discover/DiscoverLine.h
+@@ -0,0 +1,12 @@
++// The one line of a song that is being sung, and nothing of the others: it comes up as it begins, its words light as they are
++// sung where the source timed them, and it goes as the next begins or a break does.
++// Threading: main thread only.
++#import <UIKit/UIKit.h>
++
++@class SGKaraokeLine;
++
++@interface SGRDiscoverLine : UIView
++// To be called again and again; costs nothing while line and word are the same. `ms` is the song's place for its words.
++- (void)show:(NSArray<SGKaraokeLine *> *)lines at:(NSInteger)ms;
++- (void)clear;
++@end
+diff --git a/tweak/Sources/Redesigned/Discover/DiscoverLine.m b/tweak/Sources/Redesigned/Discover/DiscoverLine.m
+new file mode 100644
+index 00000000..91eb0f08
+--- /dev/null
++++ b/tweak/Sources/Redesigned/Discover/DiscoverLine.m
+@@ -0,0 +1,109 @@
++#import "DiscoverLine.h"
++#import "Redesigned/Home/HomeMix.h"
++#import "Redesigned/Kit/SGRKit.h"
++#import "Redesigned/Kit/SGRMotionPolicy.h"
++#import "Redesigned/Own/OwnParts.h"
++#import "Shared/Lyrics/Lyrics.h"
++
++static const NSInteger kEarly = 120, kAfter = 700, kBreak = 1500;
++static const CGFloat kRise = 16;
++
++@implementation SGRDiscoverLine {
++    UILabel *_label;
++    SGKaraokeLine *_line;
++    NSUInteger _sung;
++}
++
++- (void)clear { [self turnTo:nil sung:0]; }
++
++- (void)show:(NSArray<SGKaraokeLine *> *)lines at:(NSInteger)ms {
++    ms += kEarly;
++    NSInteger at = lines.count && ms >= 0 ? SGKaraokeLeadLine(lines, ms) : -1;
++    SGKaraokeLine *line = at >= 0 ? lines[(NSUInteger)at] : nil;
++    // Sung out, with nothing coming for a while.
++    if (line && ms > SGKaraokeSungEnd(line) + kAfter) {
++        SGKaraokeLine *next = (NSUInteger)at + 1 < lines.count ? lines[(NSUInteger)at + 1] : nil;
++        if (!next || next.start - SGKaraokeSungEnd(line) > kBreak) line = nil;
++    }
++    if (line && SGKaraokeIsBreak(SGKaraokeLineText(line))) line = nil;
++    NSUInteger sung = 0;
++    if (line.timing == SGKaraokeTimingWords) for (SGKaraokeWord *word in line.words) {
++        if (word.start > ms) break;
++        sung++;
++    }
++    else sung = line.words.count;
++    if (line == _line && sung == _sung) return;
++    [self turnTo:line sung:sung];
++}
++
++- (void)turnTo:(SGKaraokeLine *)line sung:(NSUInteger)sung {
++    if (line && line == _line) {
++        // A word more: it lights softly.
++        _sung = sung;
++        CATransition *light = [CATransition animation];
++        light.type = kCATransitionFade;
++        light.duration = 0.16;
++        [_label.layer addAnimation:light forKey:@"uxvify.light"];
++        _label.attributedText = [self textOf:line sung:sung font:_label.font];
++        return;
++    }
++    if (!line && !_line) return;
++    BOOL still = SGRReduceMotion();
++    UILabel *old = _label;
++    _line = line;
++    _sung = sung;
++    _label = nil;
++    [UIView animateWithDuration:0.2 delay:0 options:UIViewAnimationOptionCurveEaseIn | UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction animations:^{
++        old.alpha = 0;
++        if (!still) old.transform = CGAffineTransformMakeTranslation(0, -kRise);
++    } completion:^(BOOL finished) { [old removeFromSuperview]; }];
++    if (!line) return;
++    UILabel *label = [UILabel new];
++    label.numberOfLines = 0;
++    label.font = [self fontFor:SGKaraokeLineText(line)];
++    label.attributedText = [self textOf:line sung:sung font:label.font];
++    [self addSubview:label];
++    _label = label;
++    [self place];
++    label.alpha = 0;
++    if (!still) label.transform = CGAffineTransformMakeTranslation(0, kRise);
++    [UIView animateWithDuration:0.36 delay:old ? 0.06 : 0 usingSpringWithDamping:0.86 initialSpringVelocity:0 options:UIViewAnimationOptionAllowUserInteraction animations:^{
++        label.alpha = 1;
++        label.transform = CGAffineTransformIdentity;
++    } completion:nil];
++}
++
++- (NSAttributedString *)textOf:(SGKaraokeLine *)line sung:(NSUInteger)sung font:(UIFont *)font {
++    NSMutableAttributedString *text = [NSMutableAttributedString new];
++    NSArray<SGKaraokeWord *> *words = line.words;
++    for (NSUInteger i = 0; i < words.count; i++) {
++        NSString *word = words[i].text ?: @"";
++        if (i && !words[i].joined) word = [@" " stringByAppendingString:word];
++        [text appendAttributedString:[[NSAttributedString alloc] initWithString:word
++            attributes:@{NSFontAttributeName: font, NSForegroundColorAttributeName: SGROwnInk(i < sung ? 1 : 0.42)}]];
++    }
++    if (text.length) return text;
++    return [[NSAttributedString alloc] initWithString:SGKaraokeLineText(line) ?: @"" attributes:@{NSFontAttributeName: font, NSForegroundColorAttributeName: SGROwnInk(1)}];
++}
++
++// As large as the line fits in whole.
++- (UIFont *)fontFor:(NSString *)text {
++    CGSize room = self.bounds.size;
++    for (NSNumber *size in @[@30, @27, @24, @21, @18]) {
++        UIFont *font = SGRMixFont(size.doubleValue, UIFontWeightBold);
++        CGRect taken = [text boundingRectWithSize:CGSizeMake(room.width, CGFLOAT_MAX) options:NSStringDrawingUsesLineFragmentOrigin
++                                       attributes:@{NSFontAttributeName: font} context:nil];
++        if (ceil(taken.size.height) <= room.height) return font;
++    }
++    return SGRMixFont(16, UIFontWeightBold);
++}
++- (void)place {
++    CGSize room = self.bounds.size;
++    CGFloat tall = MIN(room.height, ceil([_label sizeThatFits:CGSizeMake(room.width, CGFLOAT_MAX)].height));
++    SGRPut(_label, CGRectMake(0, round((room.height - tall) / 2), room.width, tall));
++}
++- (void)layoutSubviews {
++    [super layoutSubviews];
++    if (_label) [self place];
++}
++@end
 diff --git a/tweak/Sources/Redesigned/Discover/DiscoverPage.m b/tweak/Sources/Redesigned/Discover/DiscoverPage.m
 new file mode 100644
-index 00000000..7d98fc0a
+index 00000000..d0cef66e
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Discover/DiscoverPage.m
-@@ -0,0 +1,709 @@
+@@ -0,0 +1,736 @@
 +// The Discover page: cards as large as the screen that are swiped up and down (DiscoverCard.h), songs without an end
-+// (DiscoverFeed.h), the best known part of each playing as it comes up (DiscoverPreview.h), and over them the player's own
-+// view of the words (Lyrics/SGRKaraokeView.h), which goes from card to card.
++// (DiscoverFeed.h), the best known part of each playing once it has come up (DiscoverPreview.h) with the line that is sung
++// (DiscoverLine.h), which goes from card to card. When a part is over the next card comes up by itself.
++// A swipe moves cards that are there and does nothing else: songs, covers and cards to come wait until it has come to rest.
 +// Threading: main thread only.
 +#import "DiscoverCard.h"
 +#import "DiscoverFeed.h"
++#import "DiscoverLine.h"
 +#import "DiscoverPreview.h"
 +#import <objc/runtime.h>
 +#import "Core/SGCore.h"
@@ -5886,14 +5958,15 @@ index 00000000..7d98fc0a
 +#import "Redesigned/Kit/SGRKit.h"
 +#import "Redesigned/Kit/SGRMotionPolicy.h"
 +#import "Redesigned/Kit/SGRPalette.h"
-+#import "Redesigned/Lyrics/SGRKaraokeView.h"
 +#import "Redesigned/Navbar/Navbar.h"
++#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 +#import "Settings/SGPage.h"
 +#import "Settings/SGPageStyle.h"
 +#import "Shared/Lyrics/Lyrics.h"
 +#import "Shared/Player/PlayerEvents.h"
++#import "Shared/Player/SGPlace.h"
 +
-+// Goes on to the next song by itself when a part is over. Off until switched on, in a card's menu.
++// Goes on to the next song by itself when a part is over. On until switched off, in a card's menu.
 +#define SGRKeyDiscoverRuns @"spotifyglass.redesign.discover.runs"
 +static NSString *const kHinted = @"spotifyglass.redesign.discover.hinted";
 +static const CGFloat kChipTall = 34, kChipGap = 8, kTitleTall = 42, kPull = 86;
@@ -5914,14 +5987,14 @@ index 00000000..7d98fc0a
 +@implementation SGRExplorePage {
 +    SGRDiscoverFeed *_feed;
 +    SGRDiscoverPlayer *_player;
-+    SGRKaraokeView *_lyrics;
++    SGRDiscoverLine *_line;
++    id _reader;                 // has the app look for the words of what plays
 +    UIScrollView *_pages;
 +    SGRExploreScroll *_chips;
 +    NSArray<SGRExploreChip *> *_lists;
 +    NSMutableDictionary<NSNumber *, SGRDiscoverCard *> *_cards;
 +    NSArray<NSDictionary *> *_songs;
 +    NSUInteger _index;
-+    CAGradientLayer *_dim;
 +    UIView *_head;
 +    UILabel *_title, *_sorry;
 +    SGRExploreChip *_again;
@@ -5930,7 +6003,8 @@ index 00000000..7d98fc0a
 +    CADisplayLink *_link;
 +    CGFloat _foot;
 +    CGSize _laid;
-+    NSUInteger _ticks;
++    NSUInteger _ticks, _beats;   // since the song sounds; since the page is up
++    NSUInteger _between;         // for how long it stands between two cards
 +    BOOL _up, _placing, _covered;
 +}
 +
@@ -6001,17 +6075,12 @@ index 00000000..7d98fc0a
 +    _feed = [SGRDiscoverFeed new];
 +    _feed.changed = ^{ [weakSelf takeSongs]; };
 +    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
-+    [center addObserver:self selector:@selector(wordsCame:) name:SGKaraokeLinesKeptNotification object:nil];
 +    [center addObserver:self selector:@selector(wentBack) name:UIApplicationDidEnterBackgroundNotification object:nil];
 +    [center addObserver:self selector:@selector(cameBack) name:UIApplicationWillEnterForegroundNotification object:nil];
 +}
 +
 +- (void)makeHead {
 +    _head = [SGRDiscoverHead new];
-+    _dim = [CAGradientLayer layer];
-+    _dim.colors = @[(id)[UIColor colorWithWhite:0 alpha:0.5].CGColor, (id)[UIColor colorWithWhite:0 alpha:0.28].CGColor, (id)[UIColor colorWithWhite:0 alpha:0].CGColor];
-+    _dim.locations = @[@0, @0.55, @1];
-+    [_head.layer addSublayer:_dim];
 +    [self.view addSubview:_head];
 +    _title = [UILabel new];
 +    _title.font = SGRMixFont(30, UIFontWeightBold);
@@ -6056,9 +6125,14 @@ index 00000000..7d98fc0a
 +    }
 +    if (_covered) _covered = NO;
 +    else if (_player.song) [_player wake];
-+    _lyrics.renderingSuspended = NO;
++    _reader = SGKaraokeAcquireReader();
++    SGRNowPlayingBarHoldAway(YES);
++    SGRHoldTabBarMinimized(YES);
 +    SGRDiscoverCard *card = [self card];
-+    if (card && !_player.song) [self begin];
++    if (card && !_player.song) {
++        [card arrive];
++        [self begin];
++    }
 +    if (!animated) SGRArriveAcross(_lists, 30, 0.03);
 +    [self tellBars];
 +    [self playerChanged];
@@ -6069,12 +6143,17 @@ index 00000000..7d98fc0a
 +    _up = NO;
 +    [_link invalidate];
 +    _link = nil;
-+    _lyrics.renderingSuspended = YES;
++    _reader = nil;
 +    // The player opened over it: what it opened with is listened to on.
 +    UIViewController *root = self.view.window.rootViewController;
 +    _covered = self.navigationController.topViewController == self && root.presentedViewController && !root.presentedViewController.isBeingDismissed;
-+    if (_covered) [_player letGo];
-+    else [_player rest];
++    if (_covered) {
++        [_player letGo];
++        return;
++    }
++    [_player rest];
++    SGRNowPlayingBarHoldAway(NO);
++    SGRHoldTabBarMinimized(NO);
 +}
 +
 +// Spotify can open another tab by itself (a link, the side drawer). The stack Discover is on goes back to what was under it,
@@ -6094,6 +6173,8 @@ index 00000000..7d98fc0a
 +        if (!self->_up && !self.navigationController) {
 +            [self->_player leave];
 +            self->_covered = NO;
++            SGRNowPlayingBarHoldAway(NO);
++            SGRHoldTabBarMinimized(NO);
 +            [self dropWords];
 +            [self card].current = NO;   // it comes in again the next time
 +        }
@@ -6132,16 +6213,18 @@ index 00000000..7d98fc0a
 +    if (first) _index = 0;
 +    [self fit];
 +    if (!first) return;
-+    SGRDiscoverCard *card = [self card];
-+    if (card && !SGRReduceMotion()) SGRSpringLayer(card.layer, @"transform.scale", 1.08, 1, 0, @"uxvify.first");
-+    if (_up) [self begin];
++    if (!_up) return;
++    [[self card] arrive];
++    [self begin];
 +}
 +
 +// The songs are others: everything that was there goes.
 +- (void)clear {
 +    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(playCurrent) object:nil];
 +    [_player stop];
-+    [_lyrics removeFromSuperview];
++    [_line removeFromSuperview];
++    _line = nil;
++    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(rested) object:nil];
 +    [_cards.allValues makeObjectsPerformSelector:@selector(removeFromSuperview)];
 +    [_cards removeAllObjects];
 +    _songs = nil;
@@ -6214,34 +6297,37 @@ index 00000000..7d98fc0a
 +    if (!CGSizeEqualToSize(_pages.contentSize, all)) _pages.contentSize = all;
 +    [self makeCards];
 +}
-+// The one that is looked at, one before it and two after.
++// The one that is looked at, one before it and two after. Those further off go.
 +- (void)makeCards {
-+    CGSize size = _pages.bounds.size;
-+    if (size.height <= 0 || !_songs.count) return;
++    if (_pages.bounds.size.height <= 0 || !_songs.count) return;
 +    NSUInteger from = _index ? _index - 1 : 0, to = MIN(_songs.count - 1, _index + 2);
 +    for (NSNumber *place in _cards.allKeys) {
 +        NSUInteger at = place.unsignedIntegerValue;
 +        if (at >= from && at <= to && [_cards[place].song isEqual:_songs[at]]) continue;
-+        if ([_lyrics isDescendantOfView:_cards[place]]) [_lyrics removeFromSuperview];
++        if ([_line isDescendantOfView:_cards[place]]) [_line removeFromSuperview];
 +        _cards[place].current = NO;
 +        [_cards[place] removeFromSuperview];
 +        [_cards removeObjectForKey:place];
 +    }
-+    for (NSUInteger i = from; i <= to; i++) {
-+        SGRDiscoverCard *card = _cards[@(i)];
-+        if (!card) {
-+            card = [[SGRDiscoverCard alloc] initWithSong:_songs[i]];
-+            [self ready:card];
-+            _cards[@(i)] = card;
-+            [_pages addSubview:card];
-+        }
-+        CGRect frame = CGRectMake(0, i * size.height, size.width, size.height);
-+        if (!CGRectEqualToRect(card.frame, frame)) card.frame = frame;
-+        card.top = self.view.safeAreaInsets.top;
-+        card.foot = _foot;
-+        [card load];
-+    }
++    for (NSUInteger i = from; i <= to; i++) [self makeCard:i];
 +    [self scrolled];
++}
++- (void)makeCard:(NSUInteger)i {
++    CGSize size = _pages.bounds.size;
++    SGRDiscoverCard *card = _cards[@(i)];
++    if (!card) {
++        card = [[SGRDiscoverCard alloc] initWithSong:_songs[i]];
++        [self ready:card];
++        _cards[@(i)] = card;
++        [_pages addSubview:card];
++    }
++    CGRect frame = CGRectMake(0, i * size.height, size.width, size.height);
++    if (!CGRectEqualToRect(card.frame, frame)) card.frame = frame;
++    card.top = self.view.safeAreaInsets.top;
++    card.foot = _foot;
++    [card load];
++    // Before it is swiped to, and not as it is.
++    [card layoutIfNeeded];
 +}
 +- (void)ready:(SGRDiscoverCard *)card {
 +    __weak SGRExplorePage *weakSelf = self;
@@ -6275,7 +6361,7 @@ index 00000000..7d98fc0a
 +    NSDictionary *song = card.song;
 +    if (!song) return nil;
 +    __weak SGRExplorePage *weakSelf = self;
-+    BOOL runs = SGFlag(SGRKeyDiscoverRuns, NO);
++    BOOL runs = SGFlag(SGRKeyDiscoverRuns, YES);
 +    UIAction *run = [UIAction actionWithTitle:@"Auto-scroll" image:[UIImage systemImageNamed:@"arrow.down.to.line"] identifier:nil handler:^(UIAction *action) {
 +        SGSetEnabled(SGRKeyDiscoverRuns, !runs);
 +        SGShowToast(runs ? @"Auto-scroll is off" : @"Auto-scroll is on", nil);
@@ -6296,10 +6382,13 @@ index 00000000..7d98fc0a
 +#pragma mark swiping
 +
 +- (void)scrolled {
-+    CGFloat tall = _pages.bounds.size.height;
-+    if (tall <= 0) return;
-+    for (NSNumber *place in _cards) [_cards[place] awayBy:_pages.contentOffset.y / tall - place.doubleValue];
-+    CGFloat pulled = MAX(0, -_pages.contentOffset.y), shown = _songs.count ? MIN(1, pulled / kPull) : 0;
++    CGFloat tall = _pages.bounds.size.height, y = _pages.contentOffset.y;
++    if (tall <= 0 || !_songs.count) return;
++    // Swiped faster than cards are made ahead.
++    for (NSInteger i = (NSInteger)floor(y / tall), last = (NSInteger)ceil(y / tall); i <= last; i++)
++        if (i >= 0 && i < (NSInteger)_songs.count && !_cards[@(i)]) [self makeCard:(NSUInteger)i];
++    for (NSNumber *place in _cards) [_cards[place] awayBy:y / tall - place.doubleValue];
++    CGFloat shown = y < 0 ? MIN(1, -y / kPull) : 0;
 +    if (_ring.alpha != shown) {
 +        _ring.alpha = shown;
 +        _ring.transform = CGAffineTransformRotate(CGAffineTransformMakeScale(0.6 + 0.6 * shown, 0.6 + 0.6 * shown), shown * M_PI);
@@ -6308,9 +6397,9 @@ index 00000000..7d98fc0a
 +- (void)scrollViewDidScroll:(UIScrollView *)scroll { if (scroll == _pages && !_placing) [self scrolled]; }
 +- (void)scrollViewWillBeginDragging:(UIScrollView *)scroll {
 +    SGRPrepareHaptic(SGRHapticSelection);
++    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(rested) object:nil];
 +    [self dropHint];
 +}
-+// The song begins as the finger lets go, not when the card has come to rest.
 +- (void)scrollViewWillEndDragging:(UIScrollView *)scroll withVelocity:(CGPoint)speed targetContentOffset:(inout CGPoint *)target {
 +    CGFloat tall = scroll.bounds.size.height;
 +    if (tall <= 0 || !_songs.count) return;
@@ -6319,7 +6408,7 @@ index 00000000..7d98fc0a
 +        dispatch_async(dispatch_get_main_queue(), ^{ [self startOver]; });
 +        return;
 +    }
-+    [self turnTo:(NSInteger)lround(target->y / tall)];
++    if (lround(target->y / tall) != (NSInteger)_index) SGRPlayHaptic(SGRHapticSelection);
 +}
 +- (void)scrollViewDidEndDecelerating:(UIScrollView *)scroll { [self settled]; }
 +- (void)scrollViewDidEndScrollingAnimation:(UIScrollView *)scroll { [self settled]; }
@@ -6332,15 +6421,19 @@ index 00000000..7d98fc0a
 +}
 +- (void)turnTo:(NSInteger)place {
 +    NSUInteger index = (NSUInteger)MAX(0, MIN(place, (NSInteger)_songs.count - 1));
-+    if (!_songs.count || index == _index) return;
-+    SGRPlayHaptic(SGRHapticSelection);
++    if (!_songs.count) return;
++    if (index == _index) {
++        // Swiped a little and let go: what was put off is still to be done.
++        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(rested) object:nil];
++        [self performSelector:@selector(rested) withObject:nil afterDelay:0.3];
++        return;
++    }
 +    [self card].current = NO;
 +    _index = index;
-+    [self makeCards];
 +    [self begin];
 +}
 +- (void)goOn {
-+    if (!_up || _index + 1 >= _songs.count || _pages.isTracking || _pages.isDecelerating) return;
++    if (!_up || _index + 1 >= _songs.count || _pages.isTracking || _pages.isDragging || _pages.isDecelerating) return;
 +    CGFloat tall = _pages.bounds.size.height;
 +    NSInteger next = (NSInteger)_index + 1;
 +    if (SGRReduceMotion()) {
@@ -6348,7 +6441,7 @@ index 00000000..7d98fc0a
 +        [self turnTo:next];
 +        return;
 +    }
-+    [self turnTo:next];
++    // Its end is -settled.
 +    [_pages setContentOffset:CGPointMake(0, next * tall) animated:YES];
 +}
 +// Its tab, pressed while it is up: back to the first song, and from there to others.
@@ -6360,7 +6453,6 @@ index 00000000..7d98fc0a
 +        return;
 +    }
 +    if (_index == 1 && !SGRReduceMotion()) {
-+        [self turnTo:0];
 +        [_pages setContentOffset:CGPointZero animated:YES];
 +        return;
 +    }
@@ -6371,6 +6463,7 @@ index 00000000..7d98fc0a
 +#pragma mark the song that is looked at
 +
 +- (void)begin {
++    if (!_cards[@(_index)] && _index < _songs.count) [self makeCards];
 +    SGRDiscoverCard *card = [self card];
 +    if (!card) return;
 +    [self dropWords];
@@ -6381,18 +6474,25 @@ index 00000000..7d98fc0a
 +    [card showPaused:NO];
 +    [card showNoWords:NO];
 +    [card showLoading:YES];
-+    [_feed reached:_index];
 +    [self tellBars];
 +    // A card that is only flicked past is not played.
 +    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(playCurrent) object:nil];
-+    [self performSelector:@selector(playCurrent) withObject:nil afterDelay:0.12 inModes:@[NSRunLoopCommonModes]];
-+    for (NSUInteger i = _index + 1; i <= _index + 2; i++) if ([self songAt:i]) SGRDiscoverFindPart([self songAt:i], nil);
++    [self performSelector:@selector(playCurrent) withObject:nil afterDelay:0.05];
++    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(rested) object:nil];
++    [self performSelector:@selector(rested) withObject:nil afterDelay:0.35];
 +    [self showHint];
 +}
 +- (void)playCurrent {
 +    SGRDiscoverCard *card = [self card];
 +    if (!_up || !card) return;
 +    [_player play:card.song];
++}
++// The page stands still: now there is time for what comes next.
++- (void)rested {
++    if (_pages.isTracking || _pages.isDecelerating) return;
++    [_feed reached:_index];
++    [self makeCards];
++    for (NSUInteger i = _index + 1; i <= _index + 2; i++) if ([self songAt:i]) SGRDiscoverFindPart([self songAt:i], nil);
 +}
 +
 +- (void)playerChanged {
@@ -6402,48 +6502,36 @@ index 00000000..7d98fc0a
 +    [card showLoading:!sounds && !_player.whole];
 +    [card showPaused:sounds && _player.paused && _up];
 +    [card showWhole:sounds && _player.whole];
-+    [self placeWords];
 +}
 +
-+// The words go with their card: a picture of them stays on it and fades while the view itself is free for the next.
++// The line goes with its card, and another comes for the next.
 +- (void)dropWords {
-+    UIView *host = _lyrics.superview;
-+    if (!host) return;
-+    UIView *still = _up && !SGRReduceMotion() ? [_lyrics snapshotViewAfterScreenUpdates:NO] : nil;
-+    [_lyrics removeFromSuperview];
-+    if (!still) return;
-+    still.frame = host.bounds;
-+    [host addSubview:still];
-+    [UIView animateWithDuration:0.25 delay:0 options:UIViewAnimationOptionAllowUserInteraction animations:^{ still.alpha = 0; }
-+                     completion:^(BOOL finished) { [still removeFromSuperview]; }];
++    SGRDiscoverLine *line = _line;
++    _line = nil;
++    if (!line.superview) return;
++    [line clear];
++    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [line removeFromSuperview]; });
 +}
-+// The player's own view of the words, on the card of the song that plays and nowhere else.
-+- (void)placeWords {
-+    SGRDiscoverCard *card = [self card];
-+    if (!_player.sounds || !card) {
-+        [self dropWords];
++// The line that is sung now, on the card of the song that plays and nowhere else.
++- (void)singOn:(SGRDiscoverCard *)card {
++    if (!_player.sounds) {
++        [_line clear];
 +        return;
 +    }
-+    NSString *track = SGKaraokePlayingTrack();
-+    if (![[@"spotify:track:" stringByAppendingString:track ?: @""] isEqual:card.song[SGRExploreURI]]) return;
-+    if (!_lyrics) {
-+        _lyrics = [[SGRKaraokeView alloc] initWithFrame:card.words.bounds];
-+        _lyrics.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-+        _lyrics.extrasHidden = YES;
-+        _lyrics.keepsSing = NO;
-+        _lyrics.userInteractionEnabled = NO;
++    NSArray<SGKaraokeLine *> *lines = SGRDiscoverLines(card.song);
++    if (!lines.count) {
++        [_line clear];
++        [card showNoWords:_ticks > 60 && !SGRDiscoverLooking(card.song)];
++        return;
 +    }
-+    if (_lyrics.superview != card.words) {
-+        [card layoutIfNeeded];
-+        _lyrics.frame = card.words.bounds;
-+        [card.words addSubview:_lyrics];
-+        _lyrics.renderingSuspended = !_up;
-+        SGRArrive(@[card.words], 26, 0);
++    [card showNoWords:NO];
++    if (!_line) {
++        _line = [[SGRDiscoverLine alloc] initWithFrame:card.words.bounds];
++        _line.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
++        [card.words addSubview:_line];
 +    }
-+    BOOL none = !SGKaraokeLinesForTrack(track).count && !SGKaraokeLooking(track) && _ticks > 60;
-+    [card showNoWords:none];
++    [_line show:lines at:(NSInteger)(SGReportedSeconds(SGPlayerState()) * 1000) - SGKaraokeDelayMs()];
 +}
-+- (void)wordsCame:(NSNotification *)note { if (_up) [self placeWords]; }
 +
 +- (void)tick {
 +    if (!_up) return;
@@ -6459,12 +6547,25 @@ index 00000000..7d98fc0a
 +        [_player letGo];
 +        return;
 +    }
-+    BOOL runs = SGFlag(SGRKeyDiscoverRuns, NO) && _index + 1 < _songs.count && !_pages.isTracking && !self.view.window.rootViewController.presentedViewController;
++    // A swipe has the time to itself.
++    if (_pages.isTracking || _pages.isDragging || _pages.isDecelerating) return;
++    BOOL runs = SGFlag(SGRKeyDiscoverRuns, YES) && _index + 1 < _songs.count && !card.menuUp && !self.view.window.rootViewController.presentedViewController;
 +    [card showShare:_player.share];
++    [self singOn:card];
 +    if ([_player tick:runs] && runs) [self goOn];
-+    if (_ticks % 30 == 15) {
-+        [self placeWords];
-+        [self refoot];
++    if (++_beats % 10) return;
++    // Shown again by Spotify, or brought back by a tap on its circle and left open.
++    SGRNowPlayingBarHoldAway(YES);
++    SGRKeepTabBarMinimized(NO);
++    [self refoot];
++    // A touch can end the way to the next card before it is there.
++    CGFloat tall = _pages.bounds.size.height, off = tall > 0 ? _pages.contentOffset.y / tall : 0;
++    if (fabs(off - round(off)) * tall < 1 && lround(off) == (NSInteger)_index) _between = 0;
++    else if (++_between == 3) {
++        _between = 0;
++        CGPoint whole = CGPointMake(0, MAX(0, MIN((CGFloat)_songs.count - 1, round(off))) * tall);
++        if (fabs(whole.y - _pages.contentOffset.y) < 1) [self settled];
++        else [_pages setContentOffset:whole animated:YES];
 +    }
 +}
 +
@@ -6502,10 +6603,6 @@ index 00000000..7d98fc0a
 +        _chips.contentSize = inside;
 +        if (right) _chips.contentOffset = CGPointMake(MAX(0, all - bounds.size.width), 0);
 +    }
-+    [CATransaction begin];
-+    [CATransaction setDisableActions:YES];
-+    _dim.frame = _head.bounds;
-+    [CATransaction commit];
 +    CGPoint middle = CGPointMake(CGRectGetMidX(bounds), CGRectGetMidY(bounds));
 +    _wait.center = middle;
 +    _ring.center = CGPointMake(middle.x, top + kTitleTall + kChipTall + 44);
@@ -6514,9 +6611,9 @@ index 00000000..7d98fc0a
 +    SGRPut(_again, CGRectMake(middle.x - again / 2, middle.y + 4, again, 36));
 +    [self refoot];
 +}
-+// The bars get smaller and larger as the page is swiped, and the mini player comes with the first song.
++// The bars get small as the page comes up.
 +- (void)refoot {
-+    if (!_up || _pages.isTracking) return;
++    if (!_up || _pages.isTracking || _pages.isDecelerating) return;
 +    CGFloat foot = SGRBarsTopIn(self.view);
 +    if (fabs(foot - _foot) < 1) return;
 +    _foot = foot;
@@ -6581,10 +6678,10 @@ index 00000000..7d98fc0a
 +@end
 diff --git a/tweak/Sources/Redesigned/Discover/DiscoverPreview.h b/tweak/Sources/Redesigned/Discover/DiscoverPreview.h
 new file mode 100644
-index 00000000..74a78a5c
+index 00000000..f601135d
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Discover/DiscoverPreview.h
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,52 @@
 +// The part of a song Discover plays, and the playing of it. The part is the song's own best known one: where its words come
 +// back the most, which is its chorus, from the start of a line on. It is the song itself that plays, in Spotify's player, so
 +// its words run with it exactly as they do in the player.
@@ -6604,6 +6701,9 @@ index 00000000..74a78a5c
 +// The part of a song of `length` whose lines are these (KaraokeTiming's), nil with none that could be one.
 +@class SGKaraokeLine;
 +SGRDiscoverPart *SGRDiscoverPartIn(NSArray<SGKaraokeLine *> *lines, NSInteger length);
++// The song's timed lines, nil while there are none, and whether they are still looked for.
++NSArray<SGKaraokeLine *> *SGRDiscoverLines(NSDictionary *song);
++BOOL SGRDiscoverLooking(NSDictionary *song);
 +
 +@interface SGRDiscoverPlayer : NSObject
 +// The track, whether it plays or came to rest, or what the page is told of it changed.
@@ -6636,10 +6736,10 @@ index 00000000..74a78a5c
 +@end
 diff --git a/tweak/Sources/Redesigned/Discover/DiscoverPreview.m b/tweak/Sources/Redesigned/Discover/DiscoverPreview.m
 new file mode 100644
-index 00000000..3ac6e2ab
+index 00000000..8e3aad79
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Discover/DiscoverPreview.m
-@@ -0,0 +1,341 @@
+@@ -0,0 +1,365 @@
 +#import "DiscoverPreview.h"
 +#import "Core/SGCore.h"
 +#import "Redesigned/Own/OwnData.h"
@@ -6726,6 +6826,28 @@ index 00000000..3ac6e2ab
 +}
 +SGRDiscoverPart *SGRDiscoverPartNow(NSDictionary *song) { return parts()[song[SGRExploreURI] ?: @""]; }
 +
++static NSMutableDictionary<NSString *, NSMutableArray *> *asked(void) {
++    static NSMutableDictionary *all;
++    if (!all) all = [NSMutableDictionary dictionary];
++    return all;
++}
++// The lines its part was found by: the app's own keeper has them only for what plays.
++static NSMutableDictionary<NSString *, NSArray<SGKaraokeLine *> *> *found(void) {
++    static NSMutableDictionary *all;
++    if (!all) all = [NSMutableDictionary dictionary];
++    return all;
++}
++NSArray<SGKaraokeLine *> *SGRDiscoverLines(NSDictionary *song) {
++    NSString *track = trackID(song);
++    NSArray<SGKaraokeLine *> *lines = track ? SGKaraokeLinesForTrack(track) : nil;
++    if (!lines.count || SGKaraokeLinesTiming(lines) == SGKaraokeTimingNone) lines = found()[song[SGRExploreURI] ?: @""];
++    return lines;
++}
++BOOL SGRDiscoverLooking(NSDictionary *song) {
++    NSString *track = trackID(song);
++    return track && (asked()[song[SGRExploreURI]] || SGKaraokeLooking(track));
++}
++
 +void SGRDiscoverFindPart(NSDictionary *song, void (^done)(SGRDiscoverPart *)) {
 +    NSString *uri = song[SGRExploreURI], *track = trackID(song);
 +    if (!track) {
@@ -6736,19 +6858,21 @@ index 00000000..3ac6e2ab
 +        if (done) done(parts()[uri]);
 +        return;
 +    }
-+    static NSMutableDictionary<NSString *, NSMutableArray *> *asked;
-+    if (!asked) asked = [NSMutableDictionary dictionary];
-+    if (asked[uri]) {
-+        if (done) [asked[uri] addObject:[done copy]];
++    if (asked()[uri]) {
++        if (done) [asked()[uri] addObject:[done copy]];
 +        return;
 +    }
-+    asked[uri] = [NSMutableArray array];
-+    if (done) [asked[uri] addObject:[done copy]];
++    asked()[uri] = [NSMutableArray array];
++    if (done) [asked()[uri] addObject:[done copy]];
 +    void (^over)(NSArray *, NSInteger) = ^(NSArray *lines, NSInteger length) {
-+        NSArray *waiting = asked[uri];
++        NSArray *waiting = asked()[uri];
 +        if (!waiting) return;
-+        [asked removeObjectForKey:uri];
-+        if (parts().count > 300) [parts() removeAllObjects];
++        [asked() removeObjectForKey:uri];
++        if (parts().count > 300) {
++            [parts() removeAllObjects];
++            [found() removeAllObjects];
++        }
++        if (lines.count && SGKaraokeLinesTiming(lines) != SGKaraokeTimingNone) found()[uri] = lines;
 +        SGRDiscoverPart *part = SGRDiscoverPartIn(lines, length) ?: somewhere(length);
 +        parts()[uri] = part;
 +        for (void (^each)(SGRDiscoverPart *) in waiting) each(part);
@@ -7967,7 +8091,7 @@ index 00000000..b5406ab8
 +@end
 diff --git a/tweak/Sources/Redesigned/Explore/ExploreParts.m b/tweak/Sources/Redesigned/Explore/ExploreParts.m
 new file mode 100644
-index 00000000..a1c0dd51
+index 00000000..d8c7c091
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Explore/ExploreParts.m
 @@ -0,0 +1,939 @@
@@ -8720,7 +8844,7 @@ index 00000000..a1c0dd51
 +    NSDictionary *item = self.current;
 +    NSString *album = item[SGRExploreURI];
 +    [SGRExtraCovers() forget:_stack];
-+    if (!album || !SGEnabled(SGRKeyAlbumMotion) || ![item[SGRExploreTitle] length] || ![item[SGRExploreBy] length]) return;
++    if (![album hasPrefix:@"spotify:album:"] || !SGEnabled(SGRKeyAlbumMotion) || ![item[SGRExploreTitle] length] || ![item[SGRExploreBy] length]) return;
 +    __weak SGRExploreDeck *weakSelf = self;
 +    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.9 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
 +        SGRExploreDeck *deck = weakSelf;
@@ -12746,7 +12870,7 @@ index 67dae46c..40c8951e 100644
      });
  }
 diff --git a/tweak/Sources/Redesigned/Navbar/Navbar.h b/tweak/Sources/Redesigned/Navbar/Navbar.h
-index 494721c2..49e7bc94 100644
+index 494721c2..26f7e7f7 100644
 --- a/tweak/Sources/Redesigned/Navbar/Navbar.h
 +++ b/tweak/Sources/Redesigned/Navbar/Navbar.h
 @@ -39,6 +39,8 @@ NSArray<NSDictionary *> *SGRNavbarSplit(void);
@@ -12758,7 +12882,20 @@ index 494721c2..49e7bc94 100644
  NSArray<NSArray<NSDictionary *> *> *SGRVisibleNavbarGroups(SGRNavbarGroups *groups, NSArray *stock, BOOL custom, BOOL *fallback);
  void SGRSaveNavbarGroups(SGRNavbarGroups *groups);
  NSString *SGRNavbarEntryTitle(NSDictionary *entry);
-@@ -139,5 +141,7 @@ extern const CGFloat SGRBarFadeAbovePt;
+@@ -119,6 +121,12 @@ void SGRTabBarTurned(void);
+ // animation, on the main queue's next turn (SGRTabBarMinimized changes then too). `animated` NO is a cut, made
+ // at once.
+ void SGRSetTabBarMinimized(BOOL minimized, BOOL animated);
++// For a page that wants the bar small for as long as it is up (Discover): no scroll brings it back. A tap on its circle still
++// does, for another tab to be picked, until -Keep- finds that it has stood open for some seconds. -Keep- is called again and
++// again by the page. It needs no mini player in its row. NO lets go of it and brings it back.
++void SGRHoldTabBarMinimized(BOOL hold);
++BOOL SGRTabBarHeldMinimized(void);
++void SGRKeepTabBarMinimized(BOOL atOnce);
+ // The room between the minimized bar's two tabs, `height` high and centered on them, in `host`'s
+ // coordinates: where the now playing card goes. CGRectNull while the bar is not minimized or not on screen.
+ CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height);
+@@ -139,5 +147,7 @@ extern const CGFloat SGRBarFadeAbovePt;
  void SGRStyleBarFade(CAGradientLayer *layer);
  // After SGRKeyNavbarFade changes (TabBar.x): the glass's bar lays out again, so the fade goes or comes at once.
  void SGRRefreshBarFade(void);
@@ -13017,7 +13154,7 @@ index 36e7780a..44801d18 100644
      }]];
      SGPresentDark(alert);
 diff --git a/tweak/Sources/Redesigned/Navbar/TabBar.x b/tweak/Sources/Redesigned/Navbar/TabBar.x
-index 52f0678f..1b70bf70 100644
+index 52f0678f..a188e02f 100644
 --- a/tweak/Sources/Redesigned/Navbar/TabBar.x
 +++ b/tweak/Sources/Redesigned/Navbar/TabBar.x
 @@ -15,6 +15,11 @@
@@ -13032,7 +13169,21 @@ index 52f0678f..1b70bf70 100644
  #import "Redesigned/Theme/AppLook.h"
  #import "BarBackdrop.h"
  #import "Redesigned/Kit/SGRTokens.h"
-@@ -61,6 +66,8 @@ static CGRect sg_inlineSlot = {{INFINITY, INFINITY}, {0, 0}};
+@@ -51,6 +56,13 @@ static char kSwipePlaceKey;
+ static char kGlyphKeysKey;
+ static const NSUInteger kMinimumMinimizedTabs = 2;
+ static __weak UIView *sg_stockBar;
++static NSTimeInterval sg_openedAt;   // when its circle was tapped to bring the whole bar back
++static BOOL sg_held;   // small without a mini player in its row
++// The height of what stands in the small bar's row: the mini player's, or for a held bar without one a circle's.
++static CGFloat rowHeight(UIWindow *window) {
++    CGFloat height = SGRNowPlayingInlineHeight(window);
++    return height > 0 || !sg_held ? height : SGRBarApartItemWidthPt;
++}
+ static NSUInteger sg_syncGeneration;
+ // The split tabs the expanded row has (syncBar), and that row's glass in the window as the now playing card was last
+ // told of it, CGRectNull for none (see "the glass row").
+@@ -61,6 +73,8 @@ static CGRect sg_inlineSlot = {{INFINITY, INFINITY}, {0, 0}};
  // See "minimized". sg_keepApart holds the second bar on screen while the main one grows back under it.
  static SGRBarVisualState sg_visual;
  static BOOL sg_keepApart;
@@ -13041,7 +13192,7 @@ index 52f0678f..1b70bf70 100644
  
  @interface SGRSystemTabBar : UITabBar <UITabBarDelegate, UIGestureRecognizerDelegate>
  @property (nonatomic, weak) UIView *stockBar;
-@@ -111,11 +118,6 @@ static NSArray<UIView *> *tabItems(UIView *tabBar) {
+@@ -111,11 +125,6 @@ static NSArray<UIView *> *tabItems(UIView *tabBar) {
      }];
  }
  
@@ -13053,7 +13204,7 @@ index 52f0678f..1b70bf70 100644
  // A tab of the mod's own, which Navbar.x makes under a class of its own.
  static BOOL isOwnTab(UIView *item) {
      return SGClassIs(item.class, @"SGRTabItemView");
-@@ -628,6 +630,15 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
+@@ -628,6 +637,15 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
      if (index == NSNotFound || index >= self.sources.count) return;
      SGRSystemTabBar *main = objc_getAssociatedObject(self.stockBar, &kBarKey);
      main.pendingSelection = nil;
@@ -13069,7 +13220,7 @@ index 52f0678f..1b70bf70 100644
      BOOL again = item == self.shown;
      self.shown = item;
      // A selection can update the native lens without laying out the platter.
-@@ -639,7 +650,9 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
+@@ -639,7 +657,10 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
      // the tap would take Spotify's stack back to its root. Minimizing builds the circle's item anew, so it
      // is told by the bar it is on, not by being the item shown before.
      BOOL leading = self.stockBar && objc_getAssociatedObject(self.stockBar, &kBarKey) == self;
@@ -13077,10 +13228,11 @@ index 52f0678f..1b70bf70 100644
 +    // While Search is open the leading circle holds the tab from before it (syncBar), and takes back to it.
 +    BOOL back = SGRAppleMusic() && SGRTabBarMinimized() && leading && !again && !self.partner.hidden && self.partner.shown;
 +    if (SGRTabBarMinimized() && (again || leading) && !back) {
++        sg_openedAt = NSProcessInfo.processInfo.systemUptime;
          SGRSetTabBarMinimized(NO, YES);
          return;
      }
-@@ -649,13 +662,20 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
+@@ -649,13 +670,20 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
      BOOL search = isSearch(source, nil);
      BOOL focus = search && (switching || SGRSearchCovered(main.window));
      if (!search || focus) SGRResetSearchVisit(main.window);
@@ -13102,7 +13254,7 @@ index 52f0678f..1b70bf70 100644
          syncBar(self.stockBar, nil, 0);
          return;
      }
-@@ -668,6 +688,8 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
+@@ -668,6 +696,8 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
          confirmSelection(main, source, nil);
      }
      if (focus) requestSearch(main, source);
@@ -13111,7 +13263,7 @@ index 52f0678f..1b70bf70 100644
      syncBarSoon(self.stockBar, ^{
          if (main.pendingSelection == source && !isOwnTab(source)) main.pendingSelection = nil;
      });
-@@ -694,10 +716,9 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
+@@ -694,10 +724,9 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
      return index < self.sources.count ? self.sources[index] : nil;
  }
  
@@ -13124,7 +13276,7 @@ index 52f0678f..1b70bf70 100644
  }
  
  - (BOOL)isSwipe:(UIGestureRecognizer *)recognizer {
-@@ -746,8 +767,7 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
+@@ -746,8 +775,7 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
          UIView *source = [self sourceAt:[hold locationInView:self]];
          self.holding = YES;
          [self restoreHeldSelection];
@@ -13134,7 +13286,7 @@ index 52f0678f..1b70bf70 100644
      } else if (hold.state != UIGestureRecognizerStateChanged) {
          // The bar may still pick the tab as the finger lifts, after this.
          __weak typeof(self) weakSelf = self;
-@@ -778,25 +798,6 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
+@@ -778,25 +806,6 @@ static void syncBarSoon(UIView *stockBar, dispatch_block_t then) {
  }
  @end
  
@@ -13160,7 +13312,7 @@ index 52f0678f..1b70bf70 100644
  #pragma mark - the fade under the bars
  
  // The pages darken toward the bottom of the screen under the glass bar and the now playing bar, from clear
-@@ -1016,11 +1017,16 @@ static CGFloat railRadius(CALayer *pane) {
+@@ -1016,11 +1025,16 @@ static CGFloat railRadius(CALayer *pane) {
  // The now playing card (56), its gap over the bar (8) and 24 more, whether a song is playing or not.
  const CGFloat SGRBarFadeAbovePt = 88;
  
@@ -13179,7 +13331,7 @@ index 52f0678f..1b70bf70 100644
      layer.locations = @[@0, @0.5, @1];
  }
  
-@@ -1071,6 +1077,24 @@ void SGRRefreshBarFade(void) {
+@@ -1071,6 +1085,24 @@ void SGRRefreshBarFade(void) {
      [sg_stockBar setNeedsLayout];
  }
  
@@ -13204,7 +13356,7 @@ index 52f0678f..1b70bf70 100644
  static UIViewController *containerOf(UIView *stockBar) {
      Class containerClass = SGClassOnce(NSClassFromString(@"_TtC23NavigationUI_TabBarImpl19TabBarContainerImpl"));
      for (UIResponder *r = stockBar.nextResponder; r; r = r.nextResponder) {
-@@ -1435,7 +1459,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass, CGFloat checkedHeigh
+@@ -1435,7 +1467,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass, CGFloat checkedHeigh
      if (bar.pendingSelection && isOwnTab(bar.pendingSelection) && active != bar.pendingSelection)
          bar.pendingSelection = nil;
      if (![sources containsObject:active]) active = nil;
@@ -13213,7 +13365,7 @@ index 52f0678f..1b70bf70 100644
      // At launch the hidden row can keep painting the old tab even after the page has switched.
      if (bar.launchSelection) {
          if ((!active || active == bar.launchPrevious) && [sources containsObject:bar.launchSelection])
-@@ -1453,6 +1477,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass, CGFloat checkedHeigh
+@@ -1453,6 +1485,7 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass, CGFloat checkedHeigh
      for (UIView *source in sources) [(SGRTabIsApart(source) ? apart : main) addObject:source];
      if (SGBelowiOS26()) SGRLimitDetachedPresentation(main, apart);
      UIView *trailing = SGRTabBarMinimized() ? trailingTab(sources, apart, pass) : nil;
@@ -13221,7 +13373,13 @@ index 52f0678f..1b70bf70 100644
      if (!main.count) {
          main = [sources mutableCopy];
          [apart removeAllObjects];
-@@ -1489,7 +1514,9 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass, CGFloat checkedHeigh
+@@ -1484,12 +1517,14 @@ static void syncBar(UIView *stockBar, SGRTabItemPass *pass, CGFloat checkedHeigh
+     // A minimize already checked the card before touching the row. Recompute the slot
+     // at the host's new bounds; a later card layout checks eligibility for itself.
+     if (minimized && CGRectIsNull(inlineSlot(stockBar, host, trailing != nil,
+-                                            checkedHeight ?: SGRNowPlayingInlineHeight(stockBar.window), &frames))) {
++                                            checkedHeight ?: rowHeight(stockBar.window), &frames))) {
+         detachCard();
          return;
      }
      if (minimized) {
@@ -13232,7 +13390,31 @@ index 52f0678f..1b70bf70 100644
          main = leading ? [NSMutableArray arrayWithObject:leading] : [NSMutableArray array];
          apart = trailing ? [NSMutableArray arrayWithObject:trailing] : [NSMutableArray array];
          hideLabels = YES;
-@@ -2022,12 +2049,44 @@ static void holdCircle(SGRHandOver *pending, CGFloat share) {
+@@ -1580,6 +1615,23 @@ static void setMinimized(BOOL minimized, BOOL animated);
+ // right after asking.
+ static NSUInteger sg_request;
+ 
++static const NSTimeInterval kHeldOpen = 5;
++
++BOOL SGRTabBarHeldMinimized(void) { return sg_held; }
++void SGRKeepTabBarMinimized(BOOL atOnce) {
++    if (!sg_held || SGRTabBarMinimized()) return;
++    if (!atOnce && sg_openedAt > 0 && NSProcessInfo.processInfo.systemUptime - sg_openedAt < kHeldOpen) return;
++    sg_openedAt = 0;
++    SGRSetTabBarMinimized(YES, YES);
++}
++void SGRHoldTabBarMinimized(BOOL hold) {
++    if (sg_held == hold) return;
++    sg_held = hold;
++    sg_openedAt = 0;
++    if (hold) SGRKeepTabBarMinimized(YES);
++    else if (SGRTabBarMinimized() && !SGRSideways(sg_stockBar.window)) SGRSetTabBarMinimized(NO, YES);
++}
++
+ void SGRSetTabBarMinimized(BOOL minimized, BOOL animated) {
+     if (SGRUIKitTabBarOn()) return;
+     NSUInteger request = ++sg_request;
+@@ -2022,18 +2074,50 @@ static void holdCircle(SGRHandOver *pending, CGFloat share) {
      }
  }
  
@@ -13273,11 +13455,19 @@ index 52f0678f..1b70bf70 100644
      if (minimized && sources.count < kMinimumMinimizedTabs) minimized = NO;
      if (minimized == SGRTabBarMinimized() || (minimized && SGRBarCovered(sg_visual))) return;
 +    // The row makes room for the mini player and for nothing else.
-+    if (minimized && !SGRNowPlayingBarShown()) return;
++    if (minimized && !sg_held && !SGRNowPlayingBarShown()) return;
      // Spotify's regular width bar is not the glass one's row of tabs; it stays as it is.
-     if (minimized && (!SGRNowPlayingBarPresentIn(stockBar.window) || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassCompact)) return;
+-    if (minimized && (!SGRNowPlayingBarPresentIn(stockBar.window) || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassCompact)) return;
++    if (minimized && ((!sg_held && !SGRNowPlayingBarPresentIn(stockBar.window)) || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassCompact)) return;
      UIView *host = objc_getAssociatedObject(stockBar, &kHostKey);
-@@ -2082,10 +2141,16 @@ static void setMinimized(BOOL minimized, BOOL animated) {
+     // A rejected slot must not start a move: syncBar would otherwise expand from circles never drawn.
+     SGRTabItemPass *pass = minimized ? [NSMapTable strongToStrongObjectsMapTable] : nil;
+-    CGFloat checkedHeight = minimized ? SGRNowPlayingInlineHeight(stockBar.window) : 0;
++    CGFloat checkedHeight = minimized ? rowHeight(stockBar.window) : 0;
+     UIView *trailing = minimized && !sg_rowApartCount ? trailingTab(sources, nil, pass) : nil;
+     if (minimized && CGRectIsNull(inlineSlot(stockBar, host, sg_rowApartCount || trailing, checkedHeight, NULL))) return;
+     SGRBarPlace(&sg_visual, minimized ? SGRBarInline : SGRBarExpanded);
+@@ -2082,10 +2166,16 @@ static void setMinimized(BOOL minimized, BOOL animated) {
          NSValue *start = animated && split ? motionFrame(split, split.layer.presentationLayer ?: split.layer) : nil;
          if (split) stopPlatterSpring(split, host);
          sg_keepApart = NO;
@@ -13294,7 +13484,25 @@ index 52f0678f..1b70bf70 100644
          if (animated) {
              [bar.legacy rollFrom:previous sources:bar.sources inHost:host];
              NSValue *target = start && !split.hidden ? motionFrame(split, split.layer) : nil;
-@@ -2245,7 +2310,7 @@ CGRect SGRTabBarGlassRow(UIView *view) {
+@@ -2191,7 +2281,7 @@ static CGRect currentInlineSlot(SGRCollapsedFrames *frames) {
+     UIView *stockBar = sg_stockBar;
+     UIView *row = objc_getAssociatedObject(stockBar, &kHostKey);
+     UIView *apart = objc_getAssociatedObject(stockBar, &kApartBarKey);
+-    return inlineSlot(stockBar, row, apart && !apart.hidden, SGRNowPlayingInlineHeight(stockBar.window), frames);
++    return inlineSlot(stockBar, row, apart && !apart.hidden, rowHeight(stockBar.window), frames);
+ }
+ 
+ CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) {
+@@ -2213,7 +2303,7 @@ CGRect SGRTabBarInlineSlot(UIView *host, CGFloat height) {
+ static void updatePlayerSlot(void) {
+     if (SGRBarCovered(sg_visual)) return;
+     if (SGRUIKitTabBarOn()) SGRUIKitTabBarMinimizeChanged();
+-    else if (SGRTabBarMinimized() && !SGRNowPlayingBarPresentIn(sg_stockBar.window)) SGRSetTabBarMinimized(NO, NO);
++    else if (SGRTabBarMinimized() && !sg_held && !SGRNowPlayingBarPresentIn(sg_stockBar.window)) SGRSetTabBarMinimized(NO, NO);
+ }
+ 
+ static void playerTransition(NSNotification *note) {
+@@ -2245,7 +2335,7 @@ CGRect SGRTabBarGlassRow(UIView *view) {
      UIView *stockBar = sg_stockBar;
      UIView *host = stockBar ? objc_getAssociatedObject(stockBar, &kHostKey) : nil;
      if (!view || !host.window || stockBar.traitCollection.horizontalSizeClass != UIUserInterfaceSizeClassCompact) return CGRectNull;
@@ -13303,7 +13511,7 @@ index 52f0678f..1b70bf70 100644
      if (CGRectIsNull(row) || CGRectIsEmpty(row)) return CGRectNull;
      SGRSystemTabBar *main = objc_getAssociatedObject(stockBar, &kBarKey);
      if (main.legacy && sg_rowApartCount && !SGRTabBarMinimized()) {
-@@ -2316,7 +2381,6 @@ static __weak UIView *sg_passBar;
+@@ -2316,7 +2406,6 @@ static __weak UIView *sg_passBar;
      SGRTabItemPass *pass = [NSMapTable strongToStrongObjectsMapTable];
      SGRComposeTabBar(bar, pass);
      sg_passBar = outer;
@@ -13311,7 +13519,7 @@ index 52f0678f..1b70bf70 100644
      syncBar(bar, pass, 0);
  }
  %end
-@@ -2329,7 +2393,6 @@ static void itemDidLayOut(UIView *item) {
+@@ -2329,7 +2418,6 @@ static void itemDidLayOut(UIView *item) {
      if (bar == sg_passBar) return;
      SGRTabItemPass *pass = [NSMapTable strongToStrongObjectsMapTable];
      SGRComposeTabBar(bar, pass);
@@ -13421,7 +13629,7 @@ index 5c02c320..6ecc4098 100644
      if (self.hidden) { [self stop]; return; }
      CGRect frame = CGRectMake((available-width)/2,0,width,SGRBarApartItemWidthPt);
 diff --git a/tweak/Sources/Redesigned/Navbar/TabBarMinimize.x b/tweak/Sources/Redesigned/Navbar/TabBarMinimize.x
-index c049d632..cb679126 100644
+index c049d632..b57e93ae 100644
 --- a/tweak/Sources/Redesigned/Navbar/TabBarMinimize.x
 +++ b/tweak/Sources/Redesigned/Navbar/TabBarMinimize.x
 @@ -9,6 +9,7 @@
@@ -13432,7 +13640,7 @@ index c049d632..cb679126 100644
  #import "Shared/Player/PlayerEvents.h"
  
  static Class sg_containerClass;
-@@ -46,11 +47,44 @@ static BOOL dragging(UIScrollView *scrollView) {
+@@ -46,11 +47,45 @@ static BOOL dragging(UIScrollView *scrollView) {
      return scrollView.isTracking && scrollView.isDragging;
  }
  
@@ -13465,6 +13673,7 @@ index c049d632..cb679126 100644
 +
  static void applyScroll(void) {
      sg_pending = NO;
++    if (SGRTabBarHeldMinimized()) return;
      UIScrollView *scrollView = sg_page;
      if (!scrollView || !(scrollView == sg_classified ? sg_inside : inContainer(scrollView))) return;
      if (sg_track.minimized != SGRTabBarMinimized()) return;
@@ -13477,7 +13686,7 @@ index c049d632..cb679126 100644
      CGFloat range;
      CGFloat offset = scrollPosition(scrollView, &range);
      CGFloat height = scrollView.contentSize.height;
-@@ -83,6 +117,13 @@ static void applyScroll(void) {
+@@ -83,6 +118,13 @@ static void applyScroll(void) {
      }
      BOOL legacy = SGBelowiOS26();
      BOOL minimized = SGRMinimizeStepEx(&sg_track, offset, 0, range, !legacy || SGEnabled(SGRKeyNavbarExpandOnScrollUp));
@@ -13491,7 +13700,7 @@ index c049d632..cb679126 100644
      BOOL sideways = SGRSideways(scrollView.window);
      if (minimized == SGRTabBarMinimized() || (minimized ? !sideways && !SGEnabled(SGRKeyNavbarMinimize) : sideways)) {
          sg_track.minimized = SGRTabBarMinimized();
-@@ -90,6 +131,8 @@ static void applyScroll(void) {
+@@ -90,6 +132,8 @@ static void applyScroll(void) {
      }
      if (minimized && sg_waitForTouch) return;
      SGRSetTabBarMinimized(minimized, !legacy || !SGRLegacyNowPlayingHeld());
@@ -13500,6 +13709,15 @@ index c049d632..cb679126 100644
      // A slot that was not ready is not a tab tap: the rest of the fling still counts.
      sg_track.minimized = SGRTabBarMinimized();
  }
+@@ -140,7 +184,7 @@ static void scrolled(UIScrollView *scrollView) {
+ }
+ - (void)setContentOffset:(CGPoint)offset {
+     %orig;
+-    if (SGRUIKitTabBarOn()) return;
++    if (SGRUIKitTabBarOn() || SGRTabBarHeldMinimized()) return;
+     UIScrollView *scroll = (UIScrollView *)self;
+     // Off, only a phone on its side minimizes the bar. The count starts afresh once a scroll matters again.
+     if (!SGEnabled(SGRKeyNavbarMinimize) && !SGRTabBarMinimized() && !SGRSideways(scroll.window)) {
 diff --git a/tweak/Sources/Redesigned/Navbar/TabBarSystem.x b/tweak/Sources/Redesigned/Navbar/TabBarSystem.x
 index 4b79ae9a..e270c988 100644
 --- a/tweak/Sources/Redesigned/Navbar/TabBarSystem.x
@@ -13931,17 +14149,19 @@ index b75ed652..5c657d42 100644
      if (film) SGRPlaceBarFilm(copy, SGCurrentVisualMode() ? nil : objc_getAssociatedObject(film, SGRBarFilmKey()), radius, NO);
  }
 diff --git a/tweak/Sources/Redesigned/NowPlayingBar/NowPlayingBar.h b/tweak/Sources/Redesigned/NowPlayingBar/NowPlayingBar.h
-index a50dd1ef..d2a8bf0b 100644
+index a50dd1ef..8aea6049 100644
 --- a/tweak/Sources/Redesigned/NowPlayingBar/NowPlayingBar.h
 +++ b/tweak/Sources/Redesigned/NowPlayingBar/NowPlayingBar.h
-@@ -130,3 +130,5 @@ void SGRNowPlayingBarFollowTabBar(void);
+@@ -130,3 +130,7 @@ void SGRNowPlayingBarFollowTabBar(void);
  void SGRNowPlayingBarSliderLaidOut(UISlider *slider);
  CGFloat SGRNowPlayingInlineHeight(UIWindow *window);
  CGFloat SGRNowPlayingCompactHeight(UIWindow *window, CGFloat available);
 +// Whether the card is on screen with a track on it: the tab bar only minimizes to make room for it (TabBar.x).
 +BOOL SGRNowPlayingBarShown(void);
++// Out of sight for as long as a page that plays by itself is up (Discover). NO brings it back.
++void SGRNowPlayingBarHoldAway(BOOL away);
 diff --git a/tweak/Sources/Redesigned/NowPlayingBar/NowPlayingBar.x b/tweak/Sources/Redesigned/NowPlayingBar/NowPlayingBar.x
-index 52938f44..e6f8dea9 100644
+index 52938f44..cc926fa7 100644
 --- a/tweak/Sources/Redesigned/NowPlayingBar/NowPlayingBar.x
 +++ b/tweak/Sources/Redesigned/NowPlayingBar/NowPlayingBar.x
 @@ -27,11 +27,13 @@
@@ -14083,11 +14303,20 @@ index 52938f44..e6f8dea9 100644
  }
  - (void)playerStateDidChange:(SPTPlayerState *)state {
      showPlayerOptions();
-+    if (!state.track && SGRTabBarMinimized()) SGRSetTabBarMinimized(NO, YES);
++    if (!state.track && SGRTabBarMinimized() && !SGRTabBarHeldMinimized()) SGRSetTabBarMinimized(NO, YES);
      UIWindow *window = sg_cardArtwork.window;
      BOOL visible = window && barIsActiveForView(sg_cardArtwork) && !SGRPlayerLandscapeCovers(window) &&
          !CGRectContainsRect(SGRSettledPlayerRect(window), [sg_cardArtwork convertRect:sg_cardArtwork.bounds toView:window]);
-@@ -2005,7 +2048,7 @@ static UIColor *artistsInk(void) {
+@@ -1817,6 +1860,8 @@ BOOL SGRNowPlayingBarPresentIn(UIWindow *window) {
+         !CGRectIsEmpty(SGRVisibleRectInWindow(bar));
+ }
+ 
++static BOOL sg_heldAway;   // SGRNowPlayingBarHoldAway
++
+ static void updateBarPresence(void) {
+     static __weak UIWindow *previous;
+     UIView *host = sg_container.viewIfLoaded;
+@@ -2005,7 +2050,7 @@ static UIColor *artistsInk(void) {
      if (look) return look;
      if (SGRThemeEnabled()) return SGRBarTextInk(YES);
      BOOL clear = SGInt(SGRKeyGlassMaterial, SGRGlassMaterialRegular) == SGRGlassMaterialClear;
@@ -14096,7 +14325,7 @@ index 52938f44..e6f8dea9 100644
  }
  
  @implementation SGRBarText {
-@@ -2152,7 +2195,7 @@ static UIFont *barFont(UIFontTextStyle style, UIFontWeight weight, NSString *fam
+@@ -2152,7 +2197,7 @@ static UIFont *barFont(UIFontTextStyle style, UIFontWeight weight, NSString *fam
  - (void)applyFonts {
      _title.font = SGRLookFont(barFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, _titleFamily));
      _wrappedTitle.font = _title.font;
@@ -14105,7 +14334,7 @@ index 52938f44..e6f8dea9 100644
  }
  
  - (void)traitCollectionDidChange:(UITraitCollection *)previous {
-@@ -2769,13 +2812,27 @@ static SGRBarBinding *bindingFor(UIViewController *container) {
+@@ -2769,13 +2814,27 @@ static SGRBarBinding *bindingFor(UIViewController *container) {
      return binding;
  }
  
@@ -14134,7 +14363,7 @@ index 52938f44..e6f8dea9 100644
      sg_wide = !inlineRow && layout.row && bar.superview == view && placeWideCard(bar);
      if (bar) {
          tuckExtras(bar, layout, inlineRow ? SGRBarTuckRow : sg_capsule || sg_wide ? SGRBarTuckCapsule : SGRBarTuckNone, slot.size.width);
-@@ -2786,9 +2843,9 @@ static void placeInline(UIViewController *container, SGRBarButtons layout) {
+@@ -2786,9 +2845,9 @@ static void placeInline(UIViewController *container, SGRBarButtons layout) {
          CGRect place = SGRUIKitTabBarOn() && !SGRUIKitTabBarMinimized() ? SGRUIKitAccessoryFrame(view.superview) : CGRectNull;
          CGAffineTransform rest = !CGRectIsNull(place) && bar
              ? CGAffineTransformMakeTranslation(0, CGRectGetMidY(place) - origin.y - CGRectGetMidY(bar.frame))
@@ -14146,7 +14375,7 @@ index 52938f44..e6f8dea9 100644
          if (!sg_wide && !edgesTo(bar, row, origin) && !(sg_capsule && bar.superview == view && widenCapsule(bar, layout.row))) restoreEdges(bar);
          return;
      }
-@@ -2810,6 +2867,8 @@ static void positionBar(UIViewController *container, UIView *bar) {
+@@ -2810,6 +2869,8 @@ static void positionBar(UIViewController *container, UIView *bar) {
          sg_capsule = capsule;
          SGLog(@"now playing bar: %@", capsule ? @"the iPad capsule" : @"the card");
      }
@@ -14155,7 +14384,31 @@ index 52938f44..e6f8dea9 100644
      SGRBarButtons layout = buttonRow(bar);
      applyBarButtonScale(layout.play);
      sg_playButton = [layout.play isKindOfClass:UIControl.class] && layout.play.transform.a < 1 ? layout.play : nil;
-@@ -2873,6 +2932,19 @@ static void restoreSheetProgress(UIView *bar) {
+@@ -2822,6 +2883,23 @@ static void positionBar(UIViewController *container, UIView *bar) {
+     placeInline(container, layout);
+ }
+ 
++void SGRNowPlayingBarHoldAway(BOOL away) {
++    UIView *view = sg_container.viewIfLoaded;
++    BOOL changed = sg_heldAway != away;
++    sg_heldAway = away;
++    if (!view || (!changed && !(away && view.alpha > 0))) return;
++    if (away) {
++        [UIView animateWithDuration:0.22 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{ view.alpha = 0; }
++                         completion:^(BOOL finished) { if (sg_heldAway) updateBarPresence(); }];
++        return;
++    }
++    // Seen a little first: it is dressed only while it is there.
++    if (view.alpha <= 0.02) view.alpha = 0.02;
++    updateBarPresence();
++    SGRNowPlayingBarFollowTabBar();
++    [UIView animateWithDuration:0.28 delay:0 options:UIViewAnimationOptionBeginFromCurrentState animations:^{ view.alpha = 1; } completion:nil];
++}
++
+ void SGRNowPlayingBarFollowTabBar(void) {
+     if (!barIsActiveForView(sg_container.viewIfLoaded)) {
+         sg_barNeedsStyle = YES;
+@@ -2873,6 +2951,19 @@ static void restoreSheetProgress(UIView *bar) {
      }
  }
  
@@ -14175,7 +14428,16 @@ index 52938f44..e6f8dea9 100644
  static void styleNowPlayingBar(UIViewController *container) {
      // A second bar can lay out before it has a sheet ancestor. Keep the current visibility observer until attachment.
      if (sg_container && container != sg_container && !container.viewIfLoaded.window) return;
-@@ -2961,8 +3033,12 @@ static void styleNowPlayingBar(UIViewController *container) {
+@@ -2889,6 +2980,8 @@ static void styleNowPlayingBar(UIViewController *container) {
+         if (bar) SGRObserveVisibility(bar, ^{ updateBarPresence(); });
+     }
+     sg_container = container;
++    // One made anew, or shown again by Spotify, meanwhile.
++    if (sg_heldAway && container.viewIfLoaded.alpha > 0) container.viewIfLoaded.alpha = 0;
+     if (!sgr_nowPlayingPainted) sgr_nowPlayingPainted = [NSHashTable weakObjectsHashTable];
+     sgr_nowPlayingRoot = bar;
+     if (!bar || bar.superview != container.view) {
+@@ -2961,8 +3054,12 @@ static void styleNowPlayingBar(UIViewController *container) {
      frame.size.height = MIN(frame.size.height, 80);
      if (frame.size.height < 30 || frame.size.width < SGRBarMinimumWidthPt) return;
  
@@ -14190,7 +14452,7 @@ index 52938f44..e6f8dea9 100644
          CGFloat height = compact ?: SGRBarApartItemWidthPt;
          CGFloat center = sg_inline ? CGRectGetMidY(bar.frame) : CGRectGetMidY(frame);
          frame.origin.y = center - height / 2;
-@@ -2971,7 +3047,7 @@ static void styleNowPlayingBar(UIViewController *container) {
+@@ -2971,7 +3068,7 @@ static void styleNowPlayingBar(UIViewController *container) {
      CGFloat radius = cardRadius(frame.size.height);
      BOOL roundCard = radius == frame.size.height / 2;
      if (card) {
@@ -14199,7 +14461,7 @@ index 52938f44..e6f8dea9 100644
          UIView *previous = sg_cardArtwork;
          restyleCardContent(card, frame.size.height);
          if (previous && previous != sg_cardArtwork) SGRBarMotionStop();
-@@ -2991,6 +3067,7 @@ static void styleNowPlayingBar(UIViewController *container) {
+@@ -2991,6 +3088,7 @@ static void styleNowPlayingBar(UIViewController *container) {
      sg_glassRadius = radius;
      refreshMiniTint();
      SGRLookDressCard(glass, bar, radius);
@@ -14207,7 +14469,7 @@ index 52938f44..e6f8dea9 100644
      placeStripGlass(container.view, strip, frame, stripAbove);
      if (mini) placeRadioMini(container.view, bar, mini, frame, radius);
      watchCard(container.view, frame, radius);
-@@ -3147,7 +3224,7 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
+@@ -3147,7 +3245,7 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
          refreshMiniTint();
          [sgr_nowPlayingRoot setNeedsLayout];
      }];
@@ -14216,7 +14478,7 @@ index 52938f44..e6f8dea9 100644
                               UIAccessibilityReduceTransparencyStatusDidChangeNotification]) {
          [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:NSOperationQueue.mainQueue
              usingBlock:^(NSNotification *note) { refreshMiniTint(); }];
-@@ -3166,6 +3243,8 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
+@@ -3166,6 +3264,8 @@ static SGRBarOptionsWatcher *sg_optionsWatcher;
      if (chrome) {
          %init(SGRWideTouch, SGRChromePassthroughView = chrome);
      }
@@ -21405,10 +21667,10 @@ index 00000000..88429ff3
 +}
 diff --git a/tweak/Sources/Redesigned/Own/OwnTabs.m b/tweak/Sources/Redesigned/Own/OwnTabs.m
 new file mode 100644
-index 00000000..b3a5434a
+index 00000000..cb8cf615
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnTabs.m
-@@ -0,0 +1,1019 @@
+@@ -0,0 +1,1000 @@
 +#import "OwnKinds.h"
 +#import "OwnSheet.h"
 +#import "Redesigned/Explore/ExplorePage.h"
@@ -21489,7 +21751,7 @@ index 00000000..b3a5434a
 +
 +#pragma mark - Home
 +
-+// The new releases to swipe through, as Explore has them.
++// The cards to swipe through: artists and albums the listener played lately.
 +@interface SGROwnDeck : SGROwnBlock
 +@property (nonatomic, readonly) SGRExploreDeck *deck;
 +@end
@@ -21540,95 +21802,45 @@ index 00000000..b3a5434a
 +}
 +@end
 +
-+// The artists and the albums of late in one row two tiles high, faces among covers in no order.
-+@interface SGROwnMixRail : SGROwnBlock
-+- (instancetype)initWithItems:(NSArray<NSDictionary *> *)items;
-+// `albums` and `artists` shuffled into each other: never more than two of a kind in a row, and none of one kind left
-+// standing together at the end.
-++ (NSArray<NSDictionary *> *)mixOf:(NSArray<NSDictionary *> *)albums and:(NSArray<NSDictionary *> *)artists;
-+@end
-+@implementation SGROwnMixRail {
-+    SGRExploreScroll *_rail;
-+    NSArray<SGROwnTile *> *_tiles;
-+}
-+static const CGFloat kMixSide = 118, kMixGap = 14, kMixUnder = 8;
-+static const NSUInteger kMixMost = 12;   // of each kind
++static const NSUInteger kMixEach = 4, kMixFrom = 12;   // of each kind on the cards, out of the latest ones
 +
 +static NSMutableArray *shuffled(NSArray *all) {
 +    NSMutableArray *some = [all mutableCopy] ?: [NSMutableArray array];
 +    for (NSUInteger i = some.count; i > 1; i--) [some exchangeObjectAtIndex:i - 1 withObjectAtIndex:arc4random_uniform((uint32_t)i)];
 +    return some;
 +}
-++ (NSArray<NSDictionary *> *)mixOf:(NSArray<NSDictionary *> *)albums and:(NSArray<NSDictionary *> *)artists {
-+    NSArray *(^most)(NSArray *) = ^(NSArray *all) { return all.count > kMixMost ? [all subarrayWithRange:NSMakeRange(0, kMixMost)] : all ?: @[]; };
-+    NSMutableArray *kinds[2] = {shuffled(most(albums)), shuffled(most(artists))}, *mix = [NSMutableArray array];
-+    NSUInteger last = 0, run = 0;
-+    while (kinds[0].count || kinds[1].count) {
-+        NSUInteger left = kinds[0].count + kinds[1].count;
-+        NSUInteger kind = arc4random_uniform((uint32_t)left) < kinds[0].count ? 0 : 1;
-+        if (run == 2 && kind == last) kind = 1 - kind;
-+        // Nothing of the other kind is there to go between.
-+        if (!kinds[kind].count) break;
-+        run = mix.count && kind == last ? run + 1 : 1;
-+        last = kind;
-+        [mix addObject:kinds[kind].lastObject];
-+        [kinds[kind] removeLastObject];
++static NSArray<NSDictionary *> *someOf(NSArray<NSDictionary *> *all) {
++    NSArray *some = shuffled(all);
++    return some.count > kMixEach ? [some subarrayWithRange:NSMakeRange(0, kMixEach)] : some;
++}
++static BOOL isArtist(NSDictionary *item) { return [SGROwnKind(item[SGRExploreURI]) isEqual:@"artist"]; }
++// Four albums and four artists at most, in no order: of many shuffles the one in which the fewest of a kind stand together,
++// and the first with no more than two.
++static NSArray<NSDictionary *> *mixOf(NSArray<NSDictionary *> *albums, NSArray<NSDictionary *> *artists) {
++    NSArray *all = [someOf(albums) arrayByAddingObjectsFromArray:someOf(artists)], *best = nil;
++    NSUInteger least = NSUIntegerMax;
++    for (NSUInteger tries = 0; tries < 60 && least > 2; tries++) {
++        NSArray *order = shuffled(all);
++        NSUInteger run = 0, longest = 0;
++        for (NSUInteger i = 0; i < order.count; i++) {
++            run = i && isArtist(order[i]) == isArtist(order[i - 1]) ? run + 1 : 1;
++            longest = MAX(longest, run);
++        }
++        if (longest >= least) continue;
++        least = longest;
++        best = order;
 +    }
-+    // With a listener who has only one of the two, that one is shown.
-+    return mix.count > 2 || (albums.count && artists.count) ? mix : shuffled(most(albums.count ? albums : artists));
++    return best ?: @[];
 +}
-+- (instancetype)initWithItems:(NSArray<NSDictionary *> *)items {
-+    if (!(self = [super initWithFrame:CGRectZero])) return nil;
-+    self.gap = 6;
-+    _rail = [SGRExploreScroll new];
-+    _rail.delegate = (id<UIScrollViewDelegate>)self;
-+    [self addSubview:_rail];
-+    NSMutableArray *tiles = [NSMutableArray array];
-+    for (NSDictionary *item in items) {
-+        SGROwnTile *tile = [[SGROwnTile alloc] initWithItem:item side:kMixSide radius:SGRHomeCoverRadius()];
-+        [tile addAction:[UIAction actionWithHandler:^(UIAction *action) { SGROwnOpen(item[SGRExploreURI]); }] forControlEvents:UIControlEventTouchUpInside];
-+        [_rail addSubview:tile];
-+        [tiles addObject:tile];
-+    }
-+    _tiles = tiles;
-+    return self;
-+}
-+- (NSUInteger)rows { return _tiles.count > 5 ? 2 : 1; }
-+- (CGFloat)tallFor:(CGFloat)wide {
-+    NSUInteger rows = [self rows];
-+    return rows * [SGROwnTile tallFor:kMixSide] + (rows - 1) * kMixUnder;
-+}
-+- (BOOL)arrive {
-+    NSMutableArray *seen = [NSMutableArray array];
-+    for (UIView *tile in _tiles) if (CGRectIntersectsRect(tile.frame, _rail.bounds)) [seen addObject:tile];
-+    SGRArriveAcross(seen, self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft ? -34 : 34, 0.03);
-+    return seen.count > 0;
-+}
-+- (void)layoutSubviews {
-+    [super layoutSubviews];
-+    SGRPut(_rail, self.bounds);
-+    NSUInteger rows = [self rows];
-+    CGFloat tall = [SGROwnTile tallFor:kMixSide];
-+    for (NSUInteger i = 0; i < _tiles.count; i++)
-+        SGRPut(_tiles[i], CGRectMake(SGRExploreMargin + i / rows * (kMixSide + kMixGap), i % rows * (tall + kMixUnder), kMixSide, tall));
-+    _rail.contentSize = CGSizeMake(2 * SGRExploreMargin + (_tiles.count + rows - 1) / rows * (kMixSide + kMixGap) - kMixGap, self.bounds.size.height);
-+    [self loadSeen];
-+}
-+- (void)loadSeen {
-+    CGRect near = CGRectInset(_rail.bounds, -kMixSide, 0);
-+    for (SGROwnTile *tile in _tiles) if (tile.picture.address && CGRectIntersectsRect(near, tile.frame)) [tile.picture load];
-+}
-+- (void)scrollViewDidScroll:(UIScrollView *)scroll { [self loadSeen]; }
-+@end
 +
 +static const NSUInteger kHotShown = 40;
++static NSString *const kDropped = @"spotifyglass.redesign.home.dropped";
 +
-+// The listener's artists and albums in front, what is new, the songs of the day, and the shelves.
++// The listener's artists and albums on cards, the songs of the day, and the shelves.
 +@implementation SGROwnHomePage {
 +    SGROwnTitle *_title;
 +    SGRExploreFeed *_feed;
 +    NSMutableDictionary<NSString *, NSArray<NSDictionary *> *> *_shelves;
-+    SGROwnMixRail *_mix;
 +    SGROwnDeck *_deck;
 +    SGROwnHeading *_hotName, *_moodsName;
 +    SGROwnChips *_lists;
@@ -21668,8 +21880,7 @@ index 00000000..b3a5434a
 +    __weak UIView *weakDeck = _deck;
 +    _deck.deck.menu = ^UIMenu *(NSDictionary *item) {
 +        UIAction *drop = [UIAction actionWithTitle:@"Not Interested" image:[UIImage systemImageNamed:@"hand.thumbsdown"] identifier:nil handler:^(UIAction *action) {
-+            SGROwnHomePage *page = weakSelf;
-+            if (page) [page->_feed drop:item[SGRExploreURI]];
++            [weakSelf drop:item];
 +        }];
 +        drop.attributes = UIMenuElementAttributesDestructive;
 +        NSArray *shared = SGROwnMenu(item, weakDeck).children ?: @[];
@@ -21736,7 +21947,6 @@ index 00000000..b3a5434a
 +        if (!items.count) return;
 +        [blocks addObjectsFromArray:[me shelf:name items:items grid:NO more:items.count > 2 ? ^{ [weakSelf push:SGROwnRowsPage(name, items, YES)]; } : nil]];
 +    };
-+    if (_mix) [blocks addObject:_mix];
 +    if (_deck.deck.items.count) [blocks addObject:_deck];
 +    if (_hot) [blocks addObjectsFromArray:@[_hotName, _lists, _hot]];
 +    shelf(@"Made for you");
@@ -21759,7 +21969,6 @@ index 00000000..b3a5434a
 +    [self ready:YES];
 +}
 +- (void)takeFeed {
-+    _deck.deck.items = _feed.fresh;
 +    [self takeHot];
 +    [self put:_feed.albums under:@"New albums"];
 +    [self put:_feed.topAlbums under:@"Top albums"];
@@ -21794,13 +22003,13 @@ index 00000000..b3a5434a
 +    [self takeFeed];
 +    dispatch_group_notify(group, dispatch_get_main_queue(), ^{
 +        SGROwnHomePage *me = weakSelf;
-+        if (me && (me->_mix || me->_shelves.count || me->_feed.fresh.count)) [me open];
++        if (me && (me->_deck.deck.items.count || me->_shelves.count)) [me open];
 +        else [me ready:NO];
 +    });
 +    // What came first is shown without the rest.
 +    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
 +        SGROwnHomePage *me = weakSelf;
-+        if (me && (me->_mix || me->_shelves.count)) [me open];
++        if (me && (me->_deck.deck.items.count || me->_shelves.count)) [me open];
 +    });
 +}
 +
@@ -21820,20 +22029,54 @@ index 00000000..b3a5434a
 +                if ([SGROwnKind(artist) isEqual:@"artist"]) [artists addObject:artist];
 +            }
 +            SGROwnSaved(@"artist", NO, ^(NSArray<NSString *> *followed) {
-+                for (NSString *uri in shuffled(followed)) if (artists.count < kMixMost) [artists addObject:uri];
-+                SGROwnItems(albums.array, kMixMost, ^(NSArray<NSDictionary *> *records) {
-+                    SGROwnItems(artists.array, kMixMost, ^(NSArray<NSDictionary *> *people) { take(records, people); });
++                for (NSString *uri in shuffled(followed)) if (artists.count < kMixFrom) [artists addObject:uri];
++                NSArray *gone = [NSUserDefaults.standardUserDefaults arrayForKey:kDropped];
++                if (gone) {
++                    [albums removeObjectsInArray:gone];
++                    [artists removeObjectsInArray:gone];
++                }
++                SGROwnItems(albums.array, kMixFrom, ^(NSArray<NSDictionary *> *records) {
++                    SGROwnItems(artists.array, kMixFrom, ^(NSArray<NSDictionary *> *people) { take(records, people); });
 +                });
 +            });
 +        });
 +    });
 +}
-+// Another order each time the page is read, and not while it is looked at.
++// Others in another order each time the page is read.
 +- (void)mix:(NSArray<NSDictionary *> *)albums with:(NSArray<NSDictionary *> *)artists {
-+    NSArray *items = [SGROwnMixRail mixOf:albums and:artists];
-+    if (!items.count) return;
-+    _mix = [[SGROwnMixRail alloc] initWithItems:items];
-+    if (_open) [self show];
++    NSMutableArray *items = [NSMutableArray array];
++    for (NSDictionary *each in mixOf(albums, artists)) {
++        if (!isArtist(each)) {
++            [items addObject:each];
++            continue;
++        }
++        // What a card says under a name: for an artist, their music.
++        NSMutableDictionary *artist = [each mutableCopy];
++        NSMutableArray *genres = [NSMutableArray array];
++        for (NSString *genre in each[SGRExploreGenres]) if (genres.count < 2) [genres addObject:genre.localizedCapitalizedString];
++        artist[SGRExploreKind] = @"Artist";
++        artist[SGRExploreBy] = genres.count ? [genres componentsJoinedByString:@", "] : @"Artist";
++        [items addObject:artist];
++    }
++    if (items.count) [self deal:items];
++}
++- (void)deal:(NSArray<NSDictionary *> *)items {
++    _deck.deck.items = items;
++    if (!_open) return;
++    [self show];
++    [self resize];
++}
++// Off the cards, and not on them again.
++- (void)drop:(NSDictionary *)item {
++    NSString *uri = item[SGRExploreURI];
++    if (!uri) return;
++    NSMutableArray *gone = [[NSUserDefaults.standardUserDefaults arrayForKey:kDropped] mutableCopy] ?: [NSMutableArray array];
++    [gone addObject:uri];
++    if (gone.count > 200) [gone removeObjectsInRange:NSMakeRange(0, gone.count - 200)];
++    [NSUserDefaults.standardUserDefaults setObject:gone forKey:kDropped];
++    NSMutableArray *left = [_deck.deck.items mutableCopy];
++    [left removeObject:item];
++    [self deal:left];
 +}
 +
 ++ (void)readLists:(BOOL)fresh then:(void (^)(NSArray<NSDictionary *> *))take {
