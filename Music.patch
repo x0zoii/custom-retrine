@@ -6291,10 +6291,10 @@ index 00000000..43106479
 +}
 diff --git a/tweak/Sources/Redesigned/Own/OwnDJ.m b/tweak/Sources/Redesigned/Own/OwnDJ.m
 new file mode 100644
-index 00000000..74a19aef
+index 00000000..9c898930
 --- /dev/null
 +++ b/tweak/Sources/Redesigned/Own/OwnDJ.m
-@@ -0,0 +1,330 @@
+@@ -0,0 +1,354 @@
 +// Our pages: DJ
 +#import "OwnKinds.h"
 +#import "OwnSettings.h"
@@ -6305,6 +6305,8 @@ index 00000000..74a19aef
 +#import "Redesigned/Kit/SGRMotionPolicy.h"
 +#import "Settings/SGModPage.h"
 +#import "Shared/Player/PlayerState.h"
++#import "Shared/VitrineDJ/SGDJEleven.h"
++#import "Shared/VitrineDJ/SGDJVoice.h"
 +#import "Shared/VitrineDJ/PlayerQueue.h"
 +#import "Shared/VitrineDJ/VitrineDJ.h"
 +
@@ -6523,7 +6525,9 @@ index 00000000..74a19aef
 +    SGROwnTitle *_title;
 +    SGROwnOrb *_orb;
 +    SGROwnSwitch *_switch, *_voice, *_button;
-+    SGROwnGo *_go, *_restart, *_more;
++    SGROwnGo *_go, *_restart, *_more, *_pick;
++    SGROwnWords *_tip;
++    BOOL _basic;
 +    SGROwnField *_field;
 +    SGROwnChips *_moods;
 +    SGROwnHeading *_askName;
@@ -6547,7 +6551,10 @@ index 00000000..74a19aef
 +    _switch = [[SGROwnSwitch alloc] initWithTitle:@"uxvify DJ" under:@"Picks sets of songs for you, made on your phone" on:on() turned:^(BOOL now) { [weakSelf turned:now]; }];
 +    _switch.gap = 20;
 +    _voice = [[SGROwnSwitch alloc] initWithTitle:SGL(@"settings.dj.retrine.voice", @"DJ voice") under:SGL(@"settings.dj.retrine.voice_detail", @"The DJ introduces each set and its first song")
-+        on:SGFlag(SGKeyVitrineDJVoice, NO) turned:^(BOOL now) { SGSetEnabled(SGKeyVitrineDJVoice, now); }];
++        on:SGFlag(SGKeyVitrineDJVoice, NO) turned:^(BOOL now) { SGSetEnabled(SGKeyVitrineDJVoice, now); [weakSelf stand]; }];
++    _pick = [[SGROwnGo alloc] initWithText:@"Choose its voice" symbol:@"waveform" tapped:^{ SGDJVoicePicker(); }];
++    _tip = [[SGROwnWords alloc] initWithText:@"This iPhone only has basic voices. Download a Premium or Enhanced one in the iPhone's Settings, under Accessibility, Spoken Content, Voices, and the DJ sounds like a person."];
++    _tip.resized = ^{ [weakSelf resize]; };
 +    _button = [[SGROwnSwitch alloc] initWithTitle:@"Button on Home" under:@"Next to your profile picture while the DJ is on"
 +        on:SGROwnShown(@"home.dj") turned:^(BOOL now) { SGROwnShow(@"home.dj", now); }];
 +    _go = [[SGROwnGo alloc] initWithText:@"Start the DJ" symbol:@"play.fill" tapped:^{ [weakSelf start:nil]; }];
@@ -6583,11 +6590,27 @@ index 00000000..74a19aef
 +    if (SGDJSpotifyFits()) [blocks addObject:_switch];
 +    if (on() && !now && SGDJSpotifyFits()) [blocks addObject:_restart];
 +    if (now) [blocks addObject:_voice];
++    if (now && SGFlag(SGKeyVitrineDJVoice, NO)) {
++        if (_basic && ![NSUserDefaults.standardUserDefaults stringForKey:SGKeyVitrineDJElevenVoice]) [blocks addObject:_tip];
++        [blocks addObject:_pick];
++    }
 +    if (on()) [blocks addObject:_button];
 +    if (now) [blocks addObject:_more];
 +    _orb.awake = now;
 +    _orb.loud = now && SGVitrineDJPlays() && !SGPlayerState().isPaused;
 +    if (![self.blocks isEqual:blocks]) self.blocks = blocks;
++}
++- (void)lookAtVoices {
++    __weak SGROwnDJPage *weakSelf = self;
++    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
++        BOOL natural = NO, known = SGDJPhoneVoiceName(&natural) != nil;
++        dispatch_async(dispatch_get_main_queue(), ^{
++            SGROwnDJPage *page = weakSelf;
++            if (!page || page->_basic == (known && !natural)) return;
++            page->_basic = known && !natural;
++            [page stand];
++        });
++    });
 +}
 +- (void)turned:(BOOL)now {
 +    SGSetEnabled(SGKeyVitrineDJ, now);
@@ -6614,6 +6637,7 @@ index 00000000..74a19aef
 +- (void)viewDidAppear:(BOOL)animated {
 +    [super viewDidAppear:animated];
 +    [self stand];
++    [self lookAtVoices];
 +    __weak SGROwnDJPage *weakSelf = self;
 +    [_look invalidate];
 +    _look = [NSTimer scheduledTimerWithTimeInterval:2 repeats:YES block:^(NSTimer *timer) { [weakSelf stand]; }];
@@ -21588,6 +21612,66 @@ index 00000000..b80888ee
 +}
 +
 +void SGRBarFluidFollow(UIView *pane) { [(SGRBarFluidView *)objc_getAssociatedObject(pane, &kFluid) follow]; }
+diff --git a/tweak/Sources/Redesigned/NowPlayingBar/BarSwipe.m b/tweak/Sources/Redesigned/NowPlayingBar/BarSwipe.m
+index b48eca82..013aa350 100644
+--- a/tweak/Sources/Redesigned/NowPlayingBar/BarSwipe.m
++++ b/tweak/Sources/Redesigned/NowPlayingBar/BarSwipe.m
+@@ -107,8 +107,8 @@ static BOOL singleBarCover(UIView *view, UIImageView **host) {
+     NSUInteger _generation;
+ }
+ 
+-- (UIView *)preview { return _clip ?: _change.oldCover; }
+-- (UIView *)metadataPreview { return _textClip ?: _change.oldText; }
++- (UIView *)preview { return _clip ?: [_change oldFor:0]; }
++- (UIView *)metadataPreview { return _textClip ?: [_change oldFor:1]; }
+ 
+ - (UIImageView *)visibleCover {
+     UIImageView *host = nil;
+@@ -165,7 +165,7 @@ static BOOL singleBarCover(UIView *view, UIImageView **host) {
+     if (![_playing isEqual:SGRTrackQueueID(track)]) return;
+     if (![_playing isEqual:SGRTrackQueueID(_shownTrack)]) _waiting = (SGRTrackContent){YES, YES};
+     _shownTrack = track;
+-    if (_change.oldCover || _pager.dragging || _pager.decelerating || (_expected && !_handoffDeadline)) return;
++    if (_change.running || _pager.dragging || _pager.decelerating || (_expected && !_handoffDeadline)) return;
+     [self samplePresentationFrom:_accepted arriving:NO];
+ }
+ 
+@@ -271,11 +271,10 @@ static BOOL singleBarCover(UIView *view, UIImageView **host) {
+     _waiting = (SGRTrackContent){YES, YES};
+     if (changed && visible && _pager.window && !_pager.dragging && !_pager.decelerating)
+         [self animateFrom:origin track:old presentation:frozen];
+-    if (!_change) [self remember:track];
++    if (!_change.running) [self remember:track];
+ }
+ 
+ - (void)animateFrom:(NSString *)origin track:(SPTPlayerTrack *)old presentation:(SGRBarPresentation)frozen {
+-    if (@available(iOS 17.4, *)) if (_pager.scrollAnimating) return;
+     if (!trackDepthEnabled()) {
+         SGRTrackMotion(_artwork, _pager, NO);
+         return;
+@@ -290,14 +289,17 @@ static BOOL singleBarCover(UIView *view, UIImageView **host) {
+     __weak UIScrollView *pager = _pager;
+     __weak SGRBarSwipe *owner = self;
+     CGFloat width = pager.bounds.size.width;
+-    _change = [[SGRTrackChange alloc] initWithCover:_artwork metadata:pager width:width
+-        backwards:SGRTrackWentBack(origin, SGPlayerState()) leavingCover:leaving crossfadeLayer:bitmap.layer text:oldText whileValid:^BOOL {
++    leaving.frame = _artwork.frame;
++    oldText.frame = pager.frame;
++    _change = [[SGRTrackChange alloc] initWithViews:@[_artwork, pager] leaving:@[leaving ?: NSNull.null, oldText ?: NSNull.null] whileValid:^BOOL {
+         return barDepth() && pager.bounds.size.width == width && !pager.dragging && !pager.decelerating;
+-    } arriving:^SGRTrackContent {
++    } arriving:^BOOL {
+         SGRBarSwipe *bar = owner;
+-        if (!bar) return (SGRTrackContent){YES, YES};
++        if (!bar) return YES;
+         SGRBarRestoreArtworkShape(bar->_artwork);
+-        return [bar samplePresentationFrom:frozen arriving:YES];
++        SGRTrackContent content = [bar samplePresentationFrom:frozen arriving:YES];
++        CALayer *shown = pager.layer.presentationLayer;
++        return content.cover && content.text && (!shown || fabs(shown.bounds.origin.x - pager.bounds.origin.x) < .5);
+     }];
+ }
+ 
 diff --git a/tweak/Sources/Redesigned/NowPlayingBar/BarTransition.x b/tweak/Sources/Redesigned/NowPlayingBar/BarTransition.x
 index b75ed652..5c657d42 100644
 --- a/tweak/Sources/Redesigned/NowPlayingBar/BarTransition.x
@@ -21996,7 +22080,7 @@ index 39304e3e..4f40e2c9 100644
 PLAYER
 ========================================================================
 diff --git a/tweak/Sources/Redesigned/Player/Player.h b/tweak/Sources/Redesigned/Player/Player.h
-index c5100985..44046a8e 100644
+index c5100985..e4725d70 100644
 --- a/tweak/Sources/Redesigned/Player/Player.h
 +++ b/tweak/Sources/Redesigned/Player/Player.h
 @@ -39,6 +39,7 @@
@@ -22026,8 +22110,16 @@ index c5100985..44046a8e 100644
  
  CGFloat SGRPlayerPlayingSlotY(UIView *player);
  
+@@ -174,6 +176,7 @@ UIView *SGRPlayerCoverList(void);
+ // a square clip plays inside it (PlayerMotion.x).
+ UIView *SGRPlayerShowingCover(void);
+ UIView *SGRPlayerTrackMetadata(void);
++NSArray<UIView *> *SGRPlayerLyricsFading(void);
+ void SGRPlayerCancelTrackMotion(void);
+ // The cover on screen as it is drawn, its paused shrink included, in `host`'s coordinates; CGRectNull
+ // when no cover has laid out.
 diff --git a/tweak/Sources/Redesigned/Player/PlayerArtwork.x b/tweak/Sources/Redesigned/Player/PlayerArtwork.x
-index 502631ef..f0d873c7 100644
+index 502631ef..65f596f1 100644
 --- a/tweak/Sources/Redesigned/Player/PlayerArtwork.x
 +++ b/tweak/Sources/Redesigned/Player/PlayerArtwork.x
 @@ -42,11 +42,11 @@ extern BOOL SGKaraokeLookupEnded(NSString *trackID);
@@ -22044,7 +22136,117 @@ index 502631ef..f0d873c7 100644
  // The Music app's cover top under the window's safe area (its player, iOS 26 at 3x: 95 pt under a 62 pt inset, 22 pt
  // under the grabber). Its cover is as wide as Spotify's tilt view, 24 pt in from the sides.
  static const CGFloat kCoverTopUnderSafeArea = 33;
-@@ -1252,7 +1252,7 @@ BOOL SGRPlayerCoverFillsFor(NSString *uri) {
+@@ -1099,41 +1099,51 @@ static UIImage *trackPicture(SGRMixPage *page, SPTPlayerTrack *track) {
+     return SGRTrackVisiblePicture(page.bitmap, track);
+ }
+ 
+-static void beginTrackChange(UIScrollView *pager, SPTPlayerTrack *old, SPTPlayerState *state) {
+-    UIView *tilt = showingTilt(), *title = SGRPlayerTrackMetadata();
+-    UICollectionViewCell *cell = (id)coverCellOf(tilt);
+-    SGRMixPage *page = cellReceipt(cell);
+-    UIImage *image = trackPicture(page, old);
++static BOOL playerFades(UIScrollView *pager) {
++    return pager.window && SGEnabled(SGRKeyPlayerTrackDepth) && coverActive() && !sg_lease && !sg_coverKeptHidden &&
++        !SGRPlayerIsTransitioning() && SGRPlayerTrackMetadata().window && SGRPlayerIsVisible() && !SGRPlayerSkinShowing() &&
++        !SGRPlayerLandscapeCovers(pager.window) && !SGRPlayerCoverHidden() && !SGRPlayerNativeVideoShowing() &&
++        !SGRPlayerVisualiserShowing() && !SGRPlayerReplacedCoverList(pager);
++}
++
++static BOOL leavingStill(void) { return trackChange.running && !trackChange.entering; }
++
++static UIView *leavingCover(UIScrollView *pager) {
++    UIView *tilt = showingTilt();
++    if (SGRPlayerMotionShowing() || !tilt.window || !pager.superview) return [[UIView alloc] initWithFrame:pager.frame];
++    CGRect place = CGRectInset(CGRectUnion(tilt.bounds, SGRPlayerCoverFrameIn(tilt)), -36, -36);
++    UIView *old = [tilt resizableSnapshotViewFromRect:place afterScreenUpdates:NO withCapInsets:UIEdgeInsetsZero];
++    old.frame = [pager.superview convertRect:place fromView:tilt];
++    return old;
++}
++
++static void beginTrackChange(UIScrollView *pager, NSString *origin) {
++    UIView *title = SGRPlayerTrackMetadata();
+     SGRTrackTextMatch *text = [SGRTrackTextMatch new];
+-    if (!image || page.cover.superview != tilt || ![text shows:old in:title] || !centeredCell(cell, pager) ||
+-        SGRPlayerMotionOwnsSlot(page.cover)) return;
+-    // Snapshot the verified model, not the last composited frame of an interrupted transition.
+-    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+-    format.scale = title.traitCollection.displayScale;
+-    if (CGRectIsEmpty(title.bounds)) return;
+-    UIImage *label = [[[UIGraphicsImageRenderer alloc] initWithSize:title.bounds.size format:format]
+-        imageWithActions:^(UIGraphicsImageRendererContext *context) { [title.layer renderInContext:context.CGContext]; }];
+-    UIImageView *picture = [[UIImageView alloc] initWithImage:image];
+-    picture.contentMode = UIViewContentModeScaleAspectFill;
+-    picture.clipsToBounds = YES;
+-    picture.layer.cornerRadius = page.cover.layer.cornerRadius * page.cover.transform.a;
+-    picture.layer.cornerCurve = page.cover.layer.cornerCurve;
+-    UIView *sleeve = [[UIView alloc] initWithFrame:tilt.bounds];
+-    picture.frame = page.cover.frame;
+-    [sleeve addSubview:picture];
+     __weak UIScrollView *list = pager;
+-    __weak UICollectionViewCell *owner = cell;
+-    __weak UIView *metadata = title, *source = tilt;
+-    SPTPlayerTrack *track = state.track;
+-    trackChange = [[SGRTrackChange alloc] initWithCover:tilt metadata:title width:pager.bounds.size.width
+-        backwards:SGRTrackWentBack(SGRTrackQueueID(old), state) leavingCover:sleeve crossfadeLayer:nil text:[[UIImageView alloc] initWithImage:label]
+-        whileValid:^BOOL {
+-        return playerDepth(list) && metadata == SGRPlayerTrackMetadata() && !SGRPlayerPagerMoving(list) &&
+-            centeredCell(owner, list) && !SGRPlayerMotionOwnsSlot(coverIn(source));
+-    } arriving:^SGRTrackContent {
+-        SGRMixPage *current = cellReceipt(owner);
+-        BOOL owned = current.cover.superview == source && trackPicture(current, track);
+-        return (SGRTrackContent){owned, [text shows:track in:metadata]};
++    __weak UIView *metadata = title;
++    trackChange = [[SGRTrackChange alloc] initWithViews:@[pager, title] leaving:@[leavingCover(pager) ?: NSNull.null, NSNull.null] whileValid:^BOOL {
++        return metadata && metadata == SGRPlayerTrackMetadata() && !list.dragging && playerFades(list);
++    } arriving:^BOOL {
++        SPTPlayerTrack *track = SGPlayerState().track;
++        NSString *now = SGRTrackQueueID(track);
++        UIView *tilt = showingTilt();
++        if (!now || [now isEqual:origin] || SGRPlayerPagerMoving(list) || ![SGRTrackQueueID(trackOnTilt(tilt)) isEqual:now]) return NO;
++        return (SGRPlayerMotionShowing() || trackPicture(cellReceipt((id)coverCellOf(tilt)), track)) && [text shows:track in:metadata];
++    }];
++}
++
++static void beginLyricsChange(NSString *origin) {
++    NSArray<UIView *> *views = SGRPlayerLyricsFading();
++    if (!views.count || !SGEnabled(SGRKeyPlayerTrackDepth) || !SGRPlayerIsVisible()) return;
++    CFTimeInterval began = SG_MEDIA_CLOCK();
++    SGRTrackTextMatch *text = [SGRTrackTextMatch new];
++    __weak UIView *metadata = views.lastObject;
++    trackChange = [[SGRTrackChange alloc] initWithViews:views leaving:nil whileValid:^BOOL {
++        return SGRPlayerLyricsFading().count > 0;
++    } arriving:^BOOL {
++        SPTPlayerTrack *track = SGPlayerState().track;
++        return SG_MEDIA_CLOCK() - began > .5 && ![SGRTrackQueueID(track) isEqual:origin] && [text shows:track in:metadata];
+     }];
+ }
+ 
+@@ -1178,7 +1188,7 @@ static void bindPlayerHost(void) {
+     UIScrollView *list = (UIScrollView *)SGRPlayerCoverList();
+     UIScrollView *pager = list ?: coverPagerOf(settledHost);
+     if (SGRPlayerPagerMoving(pager)) {
+-        cancelEntry();
++        if (pager.dragging || !trackChange.running) cancelEntry();
+         if (pager.dragging && !coverSwipe && pager.bounds.size.width > 0 && playerDepth(pager)) {
+             coverSwipe = [SGRPlayerCoverSwipe new];
+             [coverSwipe start:pager];
+@@ -1208,7 +1218,14 @@ static void bindPlayerHost(void) {
+ 
+ %hook _TtC35NowPlaying_ContentLayerPlatformImpl24AccessibleCollectionView
+ - (void)setContentOffset:(CGPoint)offset animated:(BOOL)animated {
+-    if (animated && [settledHost isDescendantOfView:(UIView *)self]) SGRPlayerCancelTrackMotion();
++    UIScrollView *pager = (UIScrollView *)self;
++    if (animated && [settledHost isDescendantOfView:pager]) {
++        if (coverSwipe || !playerFades(pager)) SGRPlayerCancelTrackMotion();
++        else if (!leavingStill() && fabs(offset.x - pager.contentOffset.x) > 1) {
++            cancelEntry();
++            beginTrackChange(pager, SGRTrackQueueID(SGPlayerState().track));
++        }
++    }
+     %orig;
+     SGRPlayerRefreshCoverSpin();
+ }
+@@ -1252,7 +1269,7 @@ BOOL SGRPlayerCoverFillsFor(NSString *uri) {
  }
  
  CGFloat SGRPlayerCoverRadius(void) {
@@ -22053,7 +22255,7 @@ index 502631ef..f0d873c7 100644
  }
  
  CGFloat SGRPlayerCoverRadiusFor(CGFloat displayedSide, BOOL thumbnail) {
-@@ -1261,10 +1261,11 @@ CGFloat SGRPlayerCoverRadiusFor(CGFloat displayedSide, BOOL thumbnail) {
+@@ -1261,10 +1278,11 @@ CGFloat SGRPlayerCoverRadiusFor(CGFloat displayedSide, BOOL thumbnail) {
      SGVisualMode mode = SGCurrentVisualMode();
      if (mode && displayedSide > 0 && (thumbnail || !sg_cdEnabled))
          return SGRModeCoverRadiusFor(mode, displayedSide / scale) * scale;
@@ -22066,6 +22268,28 @@ index 502631ef..f0d873c7 100644
      return !SGRReduceMotion() && SGEnabled(SGRKeyPlayerShrinkOnPause) && SGRPlayerTransportPaused();
  }
  
+@@ -2452,14 +2470,15 @@ static void checkSlotSelection(UIView *parent) {
+         if (_track && uri) beginPreviewHandoff();
+         else endPreviewHandoff();
+         [sg_landedCover removeFromSuperview];
+-        BOOL interrupted = trackChange.oldCover != nil;
+-        cancelEntry();
++        BOOL leaving = leavingStill();
++        if (!leaving) cancelEntry();
+         UIScrollView *pager = coverPagerOf(settledHost);
+         if ([coverSwipe settlingOtherThan:state.track]) [coverSwipe cancel];
+-        if (_track && uri && !coverSwipe && coverActive() && !sg_lease && !sg_coverKeptHidden && !SGRPlayerIsTransitioning() &&
+-            SGRPlayerTrackMetadata().window && !SGRPlayerPagerMoving(pager)) {
+-            if (!SGEnabled(SGRKeyPlayerTrackDepth)) pendingTrackMotion = uri;
+-            else if (!interrupted && playerDepth(pager)) beginTrackChange(pager, _track, state);
++        if (_track && uri && !coverSwipe && !leaving) {
++            if (playerFades(pager)) beginTrackChange(pager, SGRTrackQueueID(_track));
++            else if (!SGRPlayerTrackMetadata()) beginLyricsChange(SGRTrackQueueID(_track));
++            else if (!SGEnabled(SGRKeyPlayerTrackDepth) && coverActive() && !sg_lease && !sg_coverKeptHidden && !SGRPlayerIsTransitioning() &&
++                     SGRPlayerTrackMetadata().window && !SGRPlayerPagerMoving(pager)) pendingTrackMotion = uri;
+         }
+     }
+     _track = state.track;
 diff --git a/tweak/Sources/Redesigned/Player/PlayerControls.x b/tweak/Sources/Redesigned/Player/PlayerControls.x
 index 2253978d..46610ac8 100644
 --- a/tweak/Sources/Redesigned/Player/PlayerControls.x
@@ -22969,7 +23193,7 @@ index 0f9242d2..f59f58ea 100644
      [CATransaction setDisableActions:YES];
      _fade.frame = self.bounds;
 diff --git a/tweak/Sources/Redesigned/Player/PlayerLyrics.x b/tweak/Sources/Redesigned/Player/PlayerLyrics.x
-index 9a5b56ea..1bb115a0 100644
+index 9a5b56ea..3b69525e 100644
 --- a/tweak/Sources/Redesigned/Player/PlayerLyrics.x
 +++ b/tweak/Sources/Redesigned/Player/PlayerLyrics.x
 @@ -32,6 +32,8 @@
@@ -23049,7 +23273,20 @@ index 9a5b56ea..1bb115a0 100644
      SGRShownTitleSlide(title ? fabs(round(shift)) : 0);
      // To the pixel, not the point: riding with the queue page's list, a whole point at a time stepped against rows that
      // move by the pixel, and the title looked to scroll at a lower rate than the list.
-@@ -904,6 +915,8 @@ static CGFloat pageRideAlpha(SGRLyricsLayout l) {
+@@ -854,6 +865,12 @@ UIView *SGRPlayerTrackMetadata(void) {
+     return sg_open || sg_moving || sg_wide ? nil : sg_titleElement;
+ }
+ 
++NSArray<UIView *> *SGRPlayerLyricsFading(void) {
++    SGRPlayerLyricsOverlay *overlay = objc_getAssociatedObject(sg_host, &kOverlayKey);
++    UIView *title = sg_titleElement;
++    return sg_open && !sg_moving && !sg_wide && !sg_queuePage && overlay.window && title.window ? @[overlay.stage, overlay.thumb, title] : nil;
++}
++
+ BOOL SGRPlayerQueueShown(void) {
+     return sg_wide ? !sg_open : sg_open && sg_queuePage;
+ }
+@@ -904,6 +921,8 @@ static CGFloat pageRideAlpha(SGRLyricsLayout l) {
      return MAX(0, MIN(1, 1 - (-shift - room) / kQueueRideFade));
  }
  
@@ -23058,7 +23295,7 @@ index 9a5b56ea..1bb115a0 100644
  // The starting bounds already include the sleeve's paused shrink, but the layer radius doesn't.
  static CGFloat thumbRadius(SGRLyricsLayout l, BOOL open) {
      if (!open) return SGRPlayerCoverRadiusFor(l.cover.size.width, NO);
-@@ -1661,10 +1674,11 @@ static UIView *informationUnitLaidOut(UIViewController *unit) {
+@@ -1661,10 +1680,11 @@ static UIView *informationUnitLaidOut(UIViewController *unit) {
              SGRPlayerHoldMargin(row, leading);
          } else {
              NSInteger passes = [objc_getAssociatedObject(host, &kTitlePassesKey) integerValue];
@@ -24628,8 +24865,27 @@ index 8d6f5fdb..95a7cc82 100644
          for (UIView *badge in badges.arrangedSubviews) others |= !badge.hidden && badge.alpha > 0.01;
          BOOL rtl = container.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
          CGRect from = untransformed(artistView), to = untransformed(titleView);
+diff --git a/tweak/Sources/Redesigned/Player/PlayerTrackMotion.h b/tweak/Sources/Redesigned/Player/PlayerTrackMotion.h
+index da90b33b..7be1b1d5 100644
+--- a/tweak/Sources/Redesigned/Player/PlayerTrackMotion.h
++++ b/tweak/Sources/Redesigned/Player/PlayerTrackMotion.h
+@@ -30,11 +30,9 @@ static const NSTimeInterval SGRTrackHandoffSeconds = 3;
+ typedef struct { BOOL cover, text; } SGRTrackContent;
+ 
+ @interface SGRTrackChange : NSObject
+-@property(nonatomic, readonly) UIView *oldCover;
+-@property(nonatomic, readonly) UIView *oldText;
+-- (instancetype)initWithCover:(UIView *)cover metadata:(UIView *)metadata width:(CGFloat)width backwards:(BOOL)backwards
+-                  leavingCover:(UIView *)oldCover crossfadeLayer:(CALayer *)crossfadeLayer text:(UIView *)oldText
+-                    whileValid:(BOOL (^)(void))valid arriving:(SGRTrackContent (^)(void))arriving;
++@property (nonatomic, readonly) BOOL running, entering;
++- (instancetype)initWithViews:(NSArray<UIView *> *)views leaving:(NSArray *)leaving whileValid:(BOOL (^)(void))valid arriving:(BOOL (^)(void))arriving;
++- (UIView *)oldFor:(NSUInteger)index;
+ - (void)cancel;
+ @end
+ 
 diff --git a/tweak/Sources/Redesigned/Player/PlayerTrackMotion.m b/tweak/Sources/Redesigned/Player/PlayerTrackMotion.m
-index 0e78ad5a..8a88dee5 100644
+index 0e78ad5a..8725ef84 100644
 --- a/tweak/Sources/Redesigned/Player/PlayerTrackMotion.m
 +++ b/tweak/Sources/Redesigned/Player/PlayerTrackMotion.m
 @@ -1,5 +1,6 @@
@@ -24648,6 +24904,241 @@ index 0e78ad5a..8a88dee5 100644
  }
  
  // Sample the damped step on the pager's clock. Velocity is in remaining distances per second.
+@@ -110,110 +111,145 @@ void SGRTrackBlur(CALayer *layer, CGFloat radius) {
+ }
+ @end
+ 
+-static BOOL ready(UIView *cover, UIView *metadata) {
+-    return cover.window && metadata.window == cover.window && SGShownUnder(cover, nil) && SGShownUnder(metadata, nil) &&
+-        cover.alpha >= .01 && metadata.alpha >= .01 &&
+-        !CGRectIsEmpty(cover.bounds) && !CGRectIsEmpty(metadata.bounds) && UIView.areAnimationsEnabled && !SGRReduceMotion();
++#pragma mark - the old song out, the new one in
++
++static const NSTimeInterval kOut = .22, kIn = .34, kLongest = 1.6, kAgain = .15;
++static NSString *const kFadeKey = @"uxvify.fade";
++
++@interface SGRFadeLeft : NSObject
++@property (nonatomic) UIView *old;
++@property (nonatomic) CGFloat level;
++@property (nonatomic) CFTimeInterval when;
++@end
++@implementation SGRFadeLeft
++@end
++
++static NSMapTable<UIView *, SGRFadeLeft *> *leftovers(void) {
++    static NSMapTable *all;
++    if (!all) all = [NSMapTable weakToStrongObjectsMapTable];
++    return all;
++}
++
++static CGFloat seenOpacity(UIView *view) { return (view.layer.presentationLayer ?: view.layer).opacity; }
++
++static BOOL canFade(UIView *view) {
++    return view.window && view.superview && !CGRectIsEmpty(view.bounds) && SGShownUnder(view, nil) && view.alpha >= .01;
++}
++
++static void holdOpacity(UIView *view, CGFloat from, CGFloat to, NSTimeInterval duration) {
++    CABasicAnimation *fade = [CABasicAnimation animationWithKeyPath:@"opacity"];
++    fade.fromValue = @(from);
++    fade.toValue = @(to);
++    fade.duration = MAX(duration, .01);
++    fade.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
++    fade.fillMode = kCAFillModeBoth;
++    fade.removedOnCompletion = NO;
++    [view.layer addAnimation:fade forKey:kFadeKey];
+ }
+ 
+ @implementation SGRTrackChange {
+-    SGRTrackFace *_cover, *_text;
+-    CGFloat _width;
++    NSHashTable<UIView *> *_live;
++    NSMapTable<UIView *, UIView *> *_old;
++    NSMutableArray *_order;
+     BOOL (^_valid)(void);
+-    SGRTrackContent (^_arriving)(void);
+-    CALayer *_crossfadeLayer;
+-    NSTimeInterval _coverWait;
+-    CFTimeInterval _start;
++    BOOL (^_arrived)(void);
+     CADisplayLink *_link;
+-    SGRMotionMode _mode;
+-}
+-
+-- (instancetype)initWithCover:(UIView *)cover metadata:(UIView *)metadata width:(CGFloat)width backwards:(BOOL)backwards
+-                  leavingCover:(UIView *)oldCover crossfadeLayer:(CALayer *)crossfadeLayer text:(UIView *)oldText
+-                    whileValid:(BOOL (^)(void))valid arriving:(SGRTrackContent (^)(void))arriving {
+-    if (!(self = [super init]) || width <= 0 || !oldCover || !oldText || !ready(cover, metadata) || !valid()) return nil;
+-    _oldCover = oldCover;
+-    _crossfadeLayer = crossfadeLayer;
+-    _oldText = oldText;
+-    _oldCover.userInteractionEnabled = _oldText.userInteractionEnabled = NO;
+-    _oldCover.accessibilityElementsHidden = _oldText.accessibilityElementsHidden = YES;
+-    _mode = SGRCurrentMotion();
+-    _valid = [valid copy];
+-    _arriving = [arriving copy];
+-    _width = (backwards != (metadata.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft)) ? -width : width;
+-    _cover = [[SGRTrackFace alloc] initWithView:cover];
+-    _text = [[SGRTrackFace alloc] initWithView:metadata];
+-    _oldCover.frame = cover.frame;
+-    _oldText.frame = metadata.frame;
+-    [cover.superview insertSubview:_oldCover aboveSubview:cover];
+-    [metadata.superview insertSubview:_oldText aboveSubview:metadata];
++    CFTimeInterval _start, _entered;
++}
++
++- (instancetype)initWithViews:(NSArray<UIView *> *)views leaving:(NSArray *)leaving whileValid:(BOOL (^)(void))valid arriving:(BOOL (^)(void))arriving {
++    if (!(self = [super init]) || !UIView.areAnimationsEnabled || !valid()) return nil;
++    _live = [NSHashTable weakObjectsHashTable];
++    _old = [NSMapTable weakToStrongObjectsMapTable];
++    _order = [NSMutableArray array];
+     _start = SG_MEDIA_CLOCK();
+-    _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(sample)];
++    [views enumerateObjectsUsingBlock:^(UIView *view, NSUInteger index, BOOL *stop) {
++        SGRFadeLeft *left = [leftovers() objectForKey:view];
++        [leftovers() removeObjectForKey:view];
++        [self->_order addObject:NSNull.null];
++        if (left && self->_start - left.when > kAgain) left = nil;
++        if (!canFade(view)) return;
++        CGFloat level = left ? left.level : 1;
++        UIView *old = left.old;
++        if (!old && level > .02) {
++            id given = index < leaving.count ? leaving[index] : nil;
++            old = [given isKindOfClass:UIView.class] ? given : [view snapshotViewAfterScreenUpdates:NO];
++            if (CGRectIsEmpty(old.frame) || old != given) old.frame = view.frame;
++        }
++        [self->_live addObject:view];
++        if (old) {
++            old.userInteractionEnabled = NO;
++            old.accessibilityElementsHidden = YES;
++            [UIView performWithoutAnimation:^{
++                old.alpha = level;
++                [view.superview insertSubview:old aboveSubview:view];
++            }];
++            [self->_old setObject:old forKey:view];
++            self->_order[index] = old;
++            [UIView animateWithDuration:kOut * MAX(.3, level) delay:0 options:UIViewAnimationOptionCurveEaseInOut animations:^{ old.alpha = 0; } completion:nil];
++        }
++        holdOpacity(view, 0, 0, kOut);
++    }];
++    if (!_live.count) return nil;
++    _valid = [valid copy];
++    _arrived = [arriving copy];
++    _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(look)];
++    _link.preferredFrameRateRange = CAFrameRateRangeMake(20, 60, 30);
+     [_link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+-    [self sample];
+     return self;
+ }
+ 
+-- (void)cancel {
+-    [_link invalidate];
+-    _link = nil;
+-    _valid = nil;
+-    _arriving = nil;
+-    [_cover clear];
+-    [_text clear];
+-    [_oldCover removeFromSuperview];
+-    [_oldText removeFromSuperview];
+-    _oldCover = _oldText = nil;
+-    _crossfadeLayer = nil;
+-    _cover = _text = nil;
+-}
+-
+-static CGFloat ease(CGFloat t) {
+-    CGFloat p = unit(t);
+-    return p * p * (3 - 2*p);
+-}
+-
+-- (void)sample {
+-    NSTimeInterval elapsed = SG_MEDIA_CLOCK() - _start;
+-    NSTimeInterval t = elapsed / SGRTimingFor(_mode, 1, 0).duration;
+-    const NSTimeInterval growDelay = .47, springSeconds = .60;
+-    if (!_valid || !_valid() || !ready(_cover.view, _text.view) ||
+-        _oldCover.superview != _cover.view.superview || _oldText.superview != _text.view.superview) {
++- (BOOL)running { return _link != nil; }
++- (BOOL)entering { return _link && _entered > 0; }
++- (UIView *)oldFor:(NSUInteger)index {
++    id old = _link && index < _order.count ? _order[index] : nil;
++    return old == NSNull.null ? nil : old;
++}
++
++- (void)look {
++    if (!_valid || !_valid()) {
+         [self cancel];
+         return;
+     }
+-    SGRTrackContent content = _arriving();
+-    const NSTimeInterval entrance = .25, fadeDuration = .23;
+-    if (!content.cover) _coverWait = t;
+-    CGFloat mix = ease((t - MAX(entrance, _coverWait)) / fadeDuration);
+-    BOOL fading = _crossfadeLayer && content.cover && mix < 1;
+-    if (!fading && (elapsed >= SGRTrackHandoffSeconds || (t >= growDelay + springSeconds && content.cover && content.text))) {
+-        [self cancel];
++    CFTimeInterval now = SG_MEDIA_CLOCK();
++    if (_entered) {
++        if (now - _entered >= kIn) [self end];
+         return;
+     }
+-    const CGFloat shrink = .20, radius = 6;
+-    CGFloat out = ease(t / .30), move = ease((t - .11) / .30), fade = ease((t - .19) / fadeDuration);
+-    [CATransaction begin];
+-    [CATransaction setDisableActions:YES];
+-    for (UIView *copy in _crossfadeLayer ? @[_oldText] : @[_oldCover, _oldText]) {
+-        copy.transform = CGAffineTransformMake(1-shrink*out, 0, 0, 1-shrink*out, -.62*_width*move, 0);
+-        copy.alpha = 1 - fade;
+-        SGRTrackBlur(copy.layer, radius*out);
++    if (now - _start < kOut || (now - _start < kLongest && !_arrived())) return;
++    _entered = now;
++    for (UIView *view in _live) holdOpacity(view, 0, view.layer.opacity, kIn);
++}
++
++- (void)end {
++    [_link invalidate];
++    _link = nil;
++    _valid = _arrived = nil;
++    for (UIView *view in _live) [view.layer removeAnimationForKey:kFadeKey];
++    for (UIView *old in _old.objectEnumerator.allObjects) [old removeFromSuperview];
++    [_old removeAllObjects];
++    [_order removeAllObjects];
++    [_live removeAllObjects];
++}
++
++- (void)cancel {
++    if (!_link) return;
++    for (UIView *view in _live) {
++        SGRFadeLeft *left = [SGRFadeLeft new];
++        UIView *old = [_old objectForKey:view];
++        CGFloat seen = old ? seenOpacity(old) : 0;
++        left.old = !_entered && seen > .02 ? old : nil;
++        left.level = _entered ? seenOpacity(view) : left.old ? seen : 0;
++        left.when = SG_MEDIA_CLOCK();
++        [left.old.layer removeAllAnimations];
++        [leftovers() setObject:left forKey:view];
++        __weak UIView *owner = view;
++        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * kAgain * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
++            if (owner && [leftovers() objectForKey:owner] == left) [leftovers() removeObjectForKey:owner];
++        });
+     }
+-    SGRMotionTiming spring = {springSeconds, 1};
+-    CGFloat slide = SGRTrackSpring(spring, t - entrance, 0);
+-    spring.damping = SGRTimingFor(_mode, springSeconds, .72).damping;
+-    CGFloat grow = SGRTrackSpring(spring, t - growDelay, 0);
+-    SGRTrackDepth depth = {1 - shrink*(1-grow), ease((t - entrance) / fadeDuration), radius*(1-ease((t - .40) / .42))};
+-    CGFloat shift = .55*_width*(1-slide);
+-    SGRTrackDepth waiting = {depth.scale, 0, depth.blur};
+-    if (_crossfadeLayer) {
+-        // Keep the old image over the slot until the replacement is ready. Blur inside, not on, the clip.
+-        _oldCover.alpha = 1 - mix;
+-        SGRTrackBlur(_crossfadeLayer, radius * mix);
+-        [_cover show:(SGRTrackDepth){1, mix, 0} shift:0];
+-    } else [_cover show:content.cover ? depth : waiting shift:shift];
+-    [_text show:content.text ? depth : waiting shift:shift];
+-    [CATransaction commit];
++    [self end];
+ }
++
++- (void)dealloc { [_link invalidate]; }
+ @end
 diff --git a/tweak/Sources/Redesigned/Player/ShareCards.m b/tweak/Sources/Redesigned/Player/ShareCards.m
 index 9b7967b8..97c8dd5e 100644
 --- a/tweak/Sources/Redesigned/Player/ShareCards.m
@@ -36537,6 +37028,302 @@ index 2fad493e..6f98baa5 100644
              if (SGHidden(SGKeyVitrineDJ)) SGSpotifyReadBlends();
          });
      });
+diff --git a/tweak/Sources/Shared/VitrineDJ/SGDJEleven.m b/tweak/Sources/Shared/VitrineDJ/SGDJEleven.m
+index 611c3277..1c4c6565 100644
+--- a/tweak/Sources/Shared/VitrineDJ/SGDJEleven.m
++++ b/tweak/Sources/Shared/VitrineDJ/SGDJEleven.m
+@@ -141,7 +141,7 @@ static dispatch_queue_t clips(void) {
+ }
+ 
+ static NSURL *location(NSString *voice, NSString *text) {
+-    NSData *data = [[@[model, voice, text] componentsJoinedByString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding];
++    NSData *data = [[@[model, @"lively", voice, text] componentsJoinedByString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding];
+     unsigned char hash[CC_SHA256_DIGEST_LENGTH];
+     CC_SHA256(data.bytes, (CC_LONG)data.length, hash);
+     NSMutableString *name = [NSMutableString string];
+@@ -195,7 +195,7 @@ void SGDJElevenSpeak(NSString *text, NSString *voice, void (^done)(SGDJClip *))
+                     cost + reserved + [credits[@"today"] integerValue] > limit(credits)) { done(nil); return; }
+                 reserved += cost;
+                 NSString *path = [NSString stringWithFormat:@"/v1/text-to-speech/%@?output_format=mp3_44100_128", voice];
+-                request(path, @{@"text":text, @"model_id":model}, ^(NSData *data, NSHTTPURLResponse *response) {
++                request(path, @{@"text":text, @"model_id":model, @"voice_settings":@{@"stability":@0.42, @"similarity_boost":@0.8, @"style":@0.3, @"use_speaker_boost":@YES}}, ^(NSData *data, NSHTTPURLResponse *response) {
+                     if (ticket != generation) { done(nil); return; }
+                     reserved -= cost;
+                     NSMutableDictionary *now = balance();
+diff --git a/tweak/Sources/Shared/VitrineDJ/SGDJVoice.h b/tweak/Sources/Shared/VitrineDJ/SGDJVoice.h
+index f91f2b36..ed6b0636 100644
+--- a/tweak/Sources/Shared/VitrineDJ/SGDJVoice.h
++++ b/tweak/Sources/Shared/VitrineDJ/SGDJVoice.h
+@@ -12,6 +12,8 @@ NSString *SGDJSoundTaken(void);
+ // up to 2 s with it, and a later one 0.2 s. Main queue.
+ void SGDJVoiceWake(void);
+ // A recorded lead, nil when there is none. Another one is recorded after the next introduction. Main queue.
++void SGDJPhoneSpeak(NSString *text, NSString *identifier, void (^done)(SGDJClip *clip));
++NSString *SGDJPhoneVoiceName(BOOL *natural);
+ SGDJClip *SGDJTakeLead(SGDJLead lead);
+ // Fills in the introduction of `set` and the start of its first song's singing. `names` holds those that SGDJFactsOf added for
+ // `facts`, and {song} and {artist} when they are known: else Spotify is asked. The clip stays nil when it could not be made. Main queue.
+diff --git a/tweak/Sources/Shared/VitrineDJ/SGDJVoice.m b/tweak/Sources/Shared/VitrineDJ/SGDJVoice.m
+index e056e200..7d15eb7d 100644
+--- a/tweak/Sources/Shared/VitrineDJ/SGDJVoice.m
++++ b/tweak/Sources/Shared/VitrineDJ/SGDJVoice.m
+@@ -36,24 +36,112 @@ static AVSpeechSynthesisVoice *voiceFor(NSString *language) {
+     return best ?: [AVSpeechSynthesisVoice voiceWithLanguage:[SGDJBaseOf(own) isEqualToString:language] ? own : language];
+ }
+ 
+-// The pieces of SGDJPieces one after the other: together they take as long, within a fifth (four pieces on a Mac, 2026-12-23).
+-// On the main queue, and `done` runs there too, with nil when nothing could be said. `times` gets what each piece took. The engine itself is
+-// asked on another queue: its first use in a launch holds the thread.
+-static void render(NSArray<NSArray<NSString *> *> *pieces, NSUInteger index, NSString *language, NSMutableData *said, double saidRate, NSMutableArray<NSString *> *times, void (^done)(SGDJClip *clip)) {
+-    if (index == pieces.count) { done(said.length ? [SGDJClip clip:said rate:saidRate] : nil); return; }
++#pragma mark - How it sounds
++
++static const double kBreath = 0.26, kQuiet = 0.006;
++
++static NSArray<NSArray<NSString *> *> *sentences(NSArray<NSArray<NSString *> *> *pieces) {
++    NSMutableArray *all = [NSMutableArray array];
++    for (NSArray<NSString *> *piece in pieces) {
++        if (piece.count > 1) { [all addObject:piece]; continue; }
++        NSUInteger before = all.count;
++        [piece[0] enumerateSubstringsInRange:NSMakeRange(0, piece[0].length) options:NSStringEnumerationBySentences usingBlock:^(NSString *part, NSRange range, NSRange around, BOOL *stop) {
++            NSString *said = [part stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
++            if ([said rangeOfCharacterFromSet:NSCharacterSet.alphanumericCharacterSet].location != NSNotFound) [all addObject:@[said]];
++        }];
++        if (all.count == before) [all addObject:piece];
++    }
++    return all;
++}
++
++static BOOL endsSentence(NSString *text) {
++    return [text rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@".!?…。！？"] options:NSBackwardsSearch].location == text.length - 1;
++}
++
++static NSData *trimmed(NSData *samples, double rate) {
++    const float *all = samples.bytes;
++    NSInteger count = samples.length / sizeof(float), first = 0, last = count - 1, room = rate * 0.03;
++    while (first < count && fabsf(all[first]) < kQuiet) first++;
++    while (last > first && fabsf(all[last]) < kQuiet) last--;
++    if (first >= last) return samples;
++    first = MAX(0, first - room);
++    last = MIN(count - 1, last + 2 * room);
++    return [samples subdataWithRange:NSMakeRange(first * sizeof(float), (last - first + 1) * sizeof(float))];
++}
++
++typedef struct { double b0, b1, b2, a1, a2, x1, x2, y1, y2; } SGDJFilter;
++
++static SGDJFilter filterFor(int kind, double at, double gain, double rate) {
++    double A = pow(10, gain / 40), w = 2 * M_PI * MIN(at, rate * 0.45) / rate, c = cos(w), al = sin(w) / 2 * M_SQRT2, r = 2 * sqrt(A) * al;
++    double b0, b1, b2, a0, a1, a2;
++    if (!kind) {
++        b0 = b2 = (1 + c) / 2; b1 = -(1 + c);
++        a0 = 1 + al; a1 = -2 * c; a2 = 1 - al;
++    } else {
++        double k = kind < 0 ? 1 : -1;
++        b0 = A * ((A + 1) - k * (A - 1) * c + r); b1 = k * 2 * A * ((A - 1) - k * (A + 1) * c); b2 = A * ((A + 1) - k * (A - 1) * c - r);
++        a0 = (A + 1) + k * (A - 1) * c + r; a1 = -k * 2 * ((A - 1) + k * (A + 1) * c); a2 = (A + 1) + k * (A - 1) * c - r;
++    }
++    return (SGDJFilter){b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0, 0, 0, 0, 0};
++}
++static inline double filtered(SGDJFilter *f, double x) {
++    double y = f->b0 * x + f->b1 * f->x1 + f->b2 * f->x2 - f->a1 * f->y1 - f->a2 * f->y2;
++    f->x2 = f->x1; f->x1 = x; f->y2 = f->y1; f->y1 = y;
++    return y;
++}
++
++static NSData *warmed(NSData *samples, double rate, BOOL basic) {
++    NSUInteger count = samples.length / sizeof(float);
++    if (!count || rate < 8000) return samples;
++    const float *from = samples.bytes;
++    NSMutableData *made = [NSMutableData dataWithLength:count * sizeof(float)];
++    float *to = made.mutableBytes;
++    SGDJFilter low = filterFor(0, 75, 0, rate), body = filterFor(-1, 190, basic ? 3.5 : 2, rate), air = filterFor(1, 5200, basic ? -3.5 : -1, rate);
++    double level = 0, rise = exp(-1 / (rate * 0.004)), fall = exp(-1 / (rate * 0.12)), before = 0, after = 0;
++    const NSUInteger taps[3] = {(NSUInteger)(rate * 0.011), (NSUInteger)(rate * 0.019), (NSUInteger)(rate * 0.031)};
++    const double echo[3] = {0.07, 0.05, 0.035};
++    for (NSUInteger i = 0; i < count; i++) {
++        before = MAX(before, fabs(from[i]));
++        double x = filtered(&air, filtered(&body, filtered(&low, from[i]))), size = fabs(x);
++        level = size > level ? rise * level + (1 - rise) * size : fall * level + (1 - fall) * size;
++        to[i] = (float)(level > 0.12 ? x * pow(level / 0.12, -0.4) : x);
++    }
++    for (NSUInteger i = count; i-- > 0;) {
++        double x = to[i];
++        for (int t = 0; t < 3; t++) if (i >= taps[t]) x += echo[t] * to[i - taps[t]];
++        to[i] = (float)x;
++        after = MAX(after, fabs(x));
++    }
++    if (after > 0) for (NSUInteger i = 0; i < count; i++) to[i] *= before / after;
++    return made;
++}
++
++static void renderAs(NSString *identifier, NSArray<NSArray<NSString *> *> *pieces, NSUInteger index, NSString *language, NSMutableData *said, double saidRate, BOOL basic, NSMutableArray<NSString *> *times, void (^done)(SGDJClip *clip)) {
++    if (index == pieces.count) {
++        if (!said.length) { done(nil); return; }
++        dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++            SGDJClip *clip = [SGDJClip clip:warmed(said, saidRate, basic) rate:saidRate];
++            dispatch_async(dispatch_get_main_queue(), ^{ done(clip); });
++        });
++        return;
++    }
+     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+-        BOOL foreign = pieces[index].count > 1;
++        NSString *text = pieces[index][0];
++        BOOL foreign = pieces[index].count > 1, last = index + 1 == pieces.count;
+         CFAbsoluteTime asked = CFAbsoluteTimeGetCurrent();
+-        AVSpeechUtterance *utterance = [AVSpeechUtterance speechUtteranceWithString:pieces[index][0]];
+-        NSString *identifier = foreign ? nil : [NSUserDefaults.standardUserDefaults stringForKey:SGKeyVitrineDJPhoneVoice];
+-        AVSpeechSynthesisVoice *picked = identifier ? [AVSpeechSynthesisVoice voiceWithIdentifier:identifier] : nil;
++        AVSpeechUtterance *utterance = [AVSpeechUtterance speechUtteranceWithString:text];
++        AVSpeechSynthesisVoice *picked = identifier && !foreign ? [AVSpeechSynthesisVoice voiceWithIdentifier:identifier] : nil;
+         AVSpeechSynthesisVoice *voice = picked ?: voiceFor(foreign ? pieces[index][1] : language);
+-        double looked = CFAbsoluteTimeGetCurrent() - asked;
++        double looked = CFAbsoluteTimeGetCurrent() - asked, sway = arc4random_uniform(1001) / 500.0 - 1;
++        BOOL plain = voice.quality == AVSpeechSynthesisVoiceQualityDefault, lively = [text hasSuffix:@"!"] || [text hasSuffix:@"?"];
+         utterance.voice = voice;
+-        utterance.prefersAssistiveTechnologySettings = !foreign && !picked;
++        utterance.prefersAssistiveTechnologySettings = NO;
++        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * (float)((plain ? 0.96 : 0.99) + 0.02 * sway + (lively ? 0.02 : 0));
++        utterance.pitchMultiplier = (float)(1 + (plain ? 0.03 : 0.015) * sway + (lively ? 0.03 : 0) - (last && !lively ? 0.02 : 0));
++        double rest = endsSentence(text) ? kBreath + 0.07 * sway : 0.05;
+         NSMutableData *samples = [NSMutableData data];
+         __block double rate = 0, first = 0;
+-        __block AVSpeechSynthesizer *speaking = [AVSpeechSynthesizer new];   // it says nothing more once it is let go
++        __block AVSpeechSynthesizer *speaking = [AVSpeechSynthesizer new];
+         [speaking writeUtterance:utterance toBufferCallback:^(AVAudioBuffer *buffer) {
+             AVAudioPCMBuffer *pcm = (AVAudioPCMBuffer *)buffer;
+             if (pcm.frameLength) {
+@@ -66,18 +154,36 @@ static void render(NSArray<NSArray<NSString *> *> *pieces, NSUInteger index, NSS
+                 }
+                 return;
+             }
+-            // An empty buffer ends the piece, and can come twice.
+             dispatch_async(dispatch_get_main_queue(), ^{
+                 if (!speaking) return;
+                 speaking = nil;
+                 [times addObject:[NSString stringWithFormat:@"%@ quality %ld: voice found after %.1f, first sound %.1f, all %.1f s", voice.language, (long)voice.quality, looked, first, CFAbsoluteTimeGetCurrent() - asked]];
+-                if (rate) [said appendData:SGDJResampled(samples, rate, saidRate ?: rate)];
+-                render(pieces, index + 1, language, said, saidRate ?: rate, times, done);
++                double shared = saidRate ?: rate;
++                if (rate) {
++                    [said appendData:SGDJResampled(trimmed(samples, rate), rate, shared)];
++                    if (!last) [said increaseLengthBy:(NSUInteger)(rest * shared) * sizeof(float)];
++                }
++                renderAs(identifier, pieces, index + 1, language, said, shared, index && !basic ? NO : plain, times, done);
+             });
+         }];
+     });
+ }
+ 
++static void render(NSArray<NSArray<NSString *> *> *pieces, NSString *language, NSMutableArray<NSString *> *times, void (^done)(SGDJClip *clip)) {
++    renderAs([NSUserDefaults.standardUserDefaults stringForKey:SGKeyVitrineDJPhoneVoice], sentences(pieces), 0, language, [NSMutableData data], 0, NO, times, done);
++}
++
++void SGDJPhoneSpeak(NSString *text, NSString *identifier, void (^done)(SGDJClip *clip)) {
++    renderAs(identifier, sentences(@[@[text]]), 0, SGLanguage(), [NSMutableData data], 0, NO, [NSMutableArray array], done);
++}
++
++NSString *SGDJPhoneVoiceName(BOOL *natural) {
++    NSString *identifier = [NSUserDefaults.standardUserDefaults stringForKey:SGKeyVitrineDJPhoneVoice];
++    AVSpeechSynthesisVoice *voice = (identifier ? [AVSpeechSynthesisVoice voiceWithIdentifier:identifier] : nil) ?: voiceFor(SGLanguage());
++    if (natural) *natural = voice && voice.quality != AVSpeechSynthesisVoiceQualityDefault;
++    return voice.name;
++}
++
+ #pragma mark - When it speaks
+ 
+ NSString *SGDJVoiceSilence(void) {
+@@ -118,7 +224,7 @@ static void recordLead(SGDJLead lead) {
+     under[lead] = scope;
+     sLines[lead] = @[line];
+     NSMutableArray<NSString *> *times = [NSMutableArray array];
+-    render(SGDJPieces(line, name ? @{@"name": name} : @{}, language), 0, language, [NSMutableData data], 0, times, ^(SGDJClip *clip) {
++    render(SGDJPieces(line, name ? @{@"name": name} : @{}, language), language, times, ^(SGDJClip *clip) {
+         if (under[lead] != scope) return;
+         under[lead] = nil;
+         if (scope != SGAccountScope.current || ![now isEqualToString:sTongue]) return;
+@@ -226,7 +332,7 @@ void SGDJRecord(SGDJSet *set, SGDJFacts facts, NSDictionary<NSString *, NSString
+                 hurry = nil;
+                 if (set.spoken != spoken || (scope && scope != SGAccountScope.current)) return;
+                 if (clip && [voice isEqual:[NSUserDefaults.standardUserDefaults stringForKey:SGKeyVitrineDJElevenVoice]]) ready(clip);
+-                else render(SGDJPieces(text ?: line, all, spoken), 0, spoken, [NSMutableData data], 0, times, ready);
++                else render(SGDJPieces(text ?: line, all, spoken), spoken, times, ready);
+             };
+             set.hurry = hurry = [^{ deliver(nil); } copy];
+             SGDJElevenSpeak(SGDJFilled(text ?: line, all), voice, deliver);
+diff --git a/tweak/Sources/Shared/VitrineDJ/SGDJVoicePicker.m b/tweak/Sources/Shared/VitrineDJ/SGDJVoicePicker.m
+index 6b2c4ac9..517842f7 100644
+--- a/tweak/Sources/Shared/VitrineDJ/SGDJVoicePicker.m
++++ b/tweak/Sources/Shared/VitrineDJ/SGDJVoicePicker.m
+@@ -11,7 +11,6 @@
+ @implementation SGDJVoices {
+     NSArray<AVSpeechSynthesisVoice *> *_phone;
+     NSArray<NSDictionary *> *_cloud;
+-    AVSpeechSynthesizer *_speech;
+     AVAudioEngine *_engine;
+     AVAudioPlayerNode *_player;
+     NSUInteger _preview, _loading;
+@@ -23,16 +22,17 @@
+     self.title = SGL(@"settings.dj.retrine.choose_voice", @"Choose a voice");
+     self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemClose target:self action:@selector(close)];
+     self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithBarButtonSystemItem:UIBarButtonSystemItemRefresh target:self action:@selector(loadCloud)];
+-    _speech = [AVSpeechSynthesizer new];
+     _phone = [AVSpeechSynthesisVoice.speechVoices filteredArrayUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(AVSpeechSynthesisVoice *voice, NSDictionary *bindings) {
+         return [SGDJBaseOf(voice.language) isEqual:SGDJBaseOf(SGLanguage())];
+     }]];
++    _phone = [_phone sortedArrayWithOptions:NSSortStable usingComparator:^NSComparisonResult(AVSpeechSynthesisVoice *a, AVSpeechSynthesisVoice *b) {
++        return a.quality == b.quality ? NSOrderedSame : a.quality > b.quality ? NSOrderedAscending : NSOrderedDescending;
++    }];
+     [self loadCloud];
+ }
+ - (void)close { [self dismissViewControllerAnimated:YES completion:nil]; }
+ - (void)stop {
+     _preview++;
+-    [_speech stopSpeakingAtBoundary:AVSpeechBoundaryImmediate];
+     [_player stop];
+     [_engine stop];
+     _player = nil;
+@@ -63,7 +63,8 @@
+     return section == 0 ? nil : section == 1 ? SGL(@"settings.dj.retrine.eleven", @"ElevenLabs") : SGL(@"settings.dj.retrine.phone", @"iPhone");
+ }
+ - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
+-    return section == 0 ? SGL(@"settings.dj.retrine.voice_privacy", @"ElevenLabs receives introductions and previews and may charge credits. Greetings stay on iPhone. If the limit is reached or a request fails, your iPhone speaks instead.") : nil;
++    return section == 0 ? SGL(@"settings.dj.retrine.voice_privacy", @"ElevenLabs receives introductions and previews and may charge credits. Greetings stay on iPhone. If the limit is reached or a request fails, your iPhone speaks instead.")
++        : section == 2 ? @"For a voice that sounds like a person, open the iPhone's Settings, then Accessibility, Spoken Content, Voices, and download one marked Premium or Enhanced. It then shows up here at the top." : nil;
+ }
+ - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)path {
+     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle reuseIdentifier:nil];
+@@ -88,7 +89,9 @@
+     } else {
+         AVSpeechSynthesisVoice *voice = path.row ? _phone[path.row - 1] : nil;
+         cell.textLabel.text = voice.name ?: SGL(@"settings.dj.retrine.automatic", @"Automatic");
+-        cell.detailTextLabel.text = [NSLocale.currentLocale localizedStringForLocaleIdentifier:voice.language ?: SGLanguage()];
++        NSString *place = [NSLocale.currentLocale localizedStringForLocaleIdentifier:voice.language ?: SGLanguage()];
++        cell.detailTextLabel.text = !voice ? [NSString stringWithFormat:@"%@ • %@", place, @"The most natural one on this iPhone"]
++            : voice.quality == AVSpeechSynthesisVoiceQualityDefault ? place : [NSString stringWithFormat:@"%@ • %@", place, voice.quality == AVSpeechSynthesisVoiceQualityEnhanced ? @"Enhanced" : @"Premium"];
+         selected = !cloud && (voice ? [voice.identifier isEqual:phone] : !phone);
+     }
+     if (selected) { cell.imageView.image = [UIImage systemImageNamed:@"checkmark"]; cell.accessibilityTraits |= UIAccessibilityTraitSelected; }
+@@ -104,14 +107,15 @@
+ - (void)preview:(NSIndexPath *)path {
+     [self stop];
+     NSString *sample = SGL(@"settings.dj.retrine.greeting", @"Your DJ here. What can I play for you?");
++    NSUInteger number = _preview;
++    __weak typeof(self) weakSelf = self;
+     if (path.section == 2) {
+-        AVSpeechUtterance *line = [AVSpeechUtterance speechUtteranceWithString:sample];
+-        line.voice = path.row ? _phone[path.row - 1] : [AVSpeechSynthesisVoice voiceWithLanguage:SGLanguage()];
+-        [_speech speakUtterance:line];
++        SGDJPhoneSpeak(sample, path.row ? _phone[path.row - 1].identifier : nil, ^(SGDJClip *clip) {
++            SGDJVoices *page = weakSelf;
++            if (page && number == page->_preview && clip) [page play:clip];
++        });
+         return;
+     }
+-    NSUInteger number = _preview;
+-    __weak typeof(self) weakSelf = self;
+     SGDJElevenSpeak(sample, _cloud[path.row][@"voice_id"], ^(SGDJClip *clip) {
+         SGDJVoices *page = weakSelf;
+         if (!page || number != page->_preview) return;
 
 ========================================================================
 BUILD AND CHECKS
